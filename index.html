@@ -702,7 +702,7 @@
             <p class="text-xs text-[#A39E93]">Impor massal katalog Excel/CSV (482+ produk), atau edit harga &amp; stok SKU secara langsung.</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <input id="admin-bulk-file-input" type="file" accept=".xlsx,.xls,.csv" class="hidden" onchange="handleAdminBulkCatalogImport(event)" />
+            <input id="admin-bulk-file-input" type="file" accept=".xlsx,.xls,.csv" multiple class="hidden" onchange="handleAdminBulkCatalogImport(event)" />
             <button type="button" onclick="downloadCatalogExcelTemplate()" class="bg-[#18181E] hover:bg-[#24242E] border border-[#D4AF37]/40 text-[#F5D061] font-bold px-3.5 py-2 rounded-xl text-xs transition cursor-pointer">
               Unduh Template Excel
             </button>
@@ -3824,14 +3824,38 @@
                   }">
                     ${prod.active ? 'Aktif' : 'Nonaktif'}
                   </button>
-                ` : ''}
+                ` : `<span class="text-[11px] text-[#A39E93]">—</span>`}
               </td>
             </tr>
           `);
         });
       });
 
-      tbody.innerHTML = rows.join('');
+      if (tbody) {
+        tbody.innerHTML = rows.length > 0
+          ? rows.join('')
+          : `<tr><td colspan="7" class="py-8 text-center text-xs text-[#A39E93]">Tidak ada produk yang cocok dengan pencarian Anda.</td></tr>`;
+      }
+    }
+
+    function normalizeShopeeImageUrl(rawImg) {
+      const val = String(rawImg || '').trim();
+      if (!val) return '';
+      if (val.startsWith('http://') || val.startsWith('https://')) return val;
+      return `https://cf.shopee.co.id/file/${val}`;
+    }
+
+    function mapShopeeCategoryToSteRob(rawCat, productName = '') {
+      const text = `${rawCat} ${productName}`.toLowerCase();
+      if (/kabel|charger|power\s?bank|adapter\s?daya|usb\s?type/.test(text)) return 'Charger, Kabel & Power Bank';
+      if (/audio|earphone|headset|speaker|aux|mic/.test(text)) return 'Audio, Earphone & Speaker';
+      if (/holder|tripod|otg|stand|tongsis|case|tempered/.test(text)) return 'Aksesoris HP, Holder & Tripod';
+      if (/mobil|motor|kendaraan|kemoceng|helm/.test(text)) return 'Aksesoris & Perawatan Kendaraan';
+      if (/mouse|keyboard|gaming|gamepad/.test(text)) return 'Mouse & Perlengkapan Gaming';
+      if (/baterai|battery|lampu|led|obeng|tespen|perkakas/.test(text)) return 'Baterai, Lampu & Perkakas';
+      if (/sarung\s?tangan|gloves/.test(text)) return 'Sarung Tangan & Perlengkapan';
+      if (/parfum|sabun|hampers|kado|smartwatch|smartband/.test(text)) return 'Lifestyle, Parfum & Lainnya';
+      return 'Aksesoris & Elektronik Lainnya';
     }
 
     function downloadCatalogExcelTemplate() {
@@ -3862,29 +3886,165 @@
     }
 
     async function handleAdminBulkCatalogImport(event) {
-      const file = event.target.files[0];
-      if (!file) return;
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
 
       if (!window.XLSX) {
         showToast('Library pembaca Excel belum siap. Muat ulang halaman lalu coba lagi.', 'error');
         return;
       }
 
-      const reader = new FileReader();
-      reader.onload = async function (e) {
-        try {
-          const data = new Uint8Array(e.target.result);
-          const workbook = XLSX.read(data, { type: 'array' });
+      try {
+        const readWorkbook = (file) => new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (e) => {
+            try {
+              const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+              resolve({ fileName: file.name, wb });
+            } catch (err) {
+              reject(err);
+            }
+          };
+          reader.onerror = reject;
+          reader.readAsArrayBuffer(file);
+        });
 
-          const mainSheetName = workbook.SheetNames.includes('Katalog_Produk')
-            ? 'Katalog_Produk'
-            : workbook.SheetNames[0];
-          const mainRows = XLSX.utils.sheet_to_json(workbook.Sheets[mainSheetName], { defval: '' });
+        const workbooks = await Promise.all(files.map(readWorkbook));
 
-          // Baca sheet Detail_Variasi_SKU jika ada
+        // Kumpulkan semua baris dari file-file yang dipilih
+        let allSheetsRows = [];
+        workbooks.forEach(({ wb }) => {
+          const sheetName = wb.SheetNames.includes('Katalog_Produk') ? 'Katalog_Produk' : wb.SheetNames[0];
+          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
+          allSheetsRows = allSheetsRows.concat(rows);
+        });
+
+        // Deteksi format ekspor Shopee Mass Update (basic_info, sales_info, media_info)
+        const isShopeeMassFormat = allSheetsRows.some(r =>
+          Object.keys(r).some(k => k.startsWith('ps_') || k.startsWith('et_title_'))
+        );
+
+        let importedProducts = [];
+
+        if (isShopeeMassFormat) {
+          const groupedShopee = new Map();
+
+          allSheetsRows.forEach((row) => {
+            const pId = String(row['ps_product_id'] || '').trim();
+            // Lewati baris kosong atau baris deskripsi header bawaan Shopee
+            if (!pId || pId.startsWith('ps_') || pId.startsWith('et_title_') || !/^\d+$/.test(pId)) return;
+
+            const rawName = String(row['et_title_product_name'] || '').trim();
+            const rawCat = String(row['ps_category'] || row['et_title_category'] || '').trim();
+            const parentSku = String(row['et_title_parent_sku'] || row['ps_sku_parent_short'] || '').trim();
+            const varSku = String(row['et_title_variation_sku'] || '').trim();
+            const varName = String(row['et_title_variation_name'] || '').trim();
+            const hasSalesCols = 'et_title_variation_price' in row || 'et_title_variation_stock' in row || 'ps_price' in row;
+            const price = parseInt(String(row['et_title_variation_price'] || row['ps_price'] || 0).replace(/[^0-9]/g, ''), 10) || 0;
+            const stock = parseInt(String(row['et_title_variation_stock'] || row['ps_stock'] || 0).replace(/[^0-9]/g, ''), 10) || 0;
+            const weight = Math.round((parseFloat(String(row['ps_weight'] || '0').replace(',', '.')) || 0) * 1000);
+            const coverImg = normalizeShopeeImageUrl(row['ps_item_cover_image'] || row['et_title_product_cover_image']);
+            const varImg = normalizeShopeeImageUrl(row['et_title_variation_image']);
+            const desc = String(row['et_title_product_description'] || '').trim();
+
+            if (!groupedShopee.has(pId)) {
+              groupedShopee.set(pId, {
+                id: pId,
+                sku: parentSku || varSku || pId,
+                name: rawName || `Produk ${pId}`,
+                category: mapShopeeCategoryToSteRob(rawCat, rawName),
+                price,
+                rating: 4.9,
+                sold: Math.floor(80 + Math.random() * 500),
+                favorites: Math.floor(150 + Math.random() * 700),
+                badge: 'Shopee Sync',
+                active: true,
+                iconType: 'cable-usbc',
+                cover: coverImg,
+                gallery: [],
+                description: desc || '',
+                variants: []
+              });
+            }
+
+            const targetProd = groupedShopee.get(pId);
+
+            // Gabungkan data dari basic_info
+            if (rawName && !rawName.startsWith('et_title_')) {
+              targetProd.name = rawName;
+              targetProd.category = mapShopeeCategoryToSteRob(rawCat, rawName);
+            }
+            if (desc && !desc.startsWith('et_title_')) targetProd.description = desc;
+            if (parentSku) targetProd.sku = parentSku;
+
+            // Gabungkan data foto dari media_info
+            if (coverImg && !targetProd.cover) targetProd.cover = coverImg;
+            for (let g = 1; g <= 8; g++) {
+              const gUrl = normalizeShopeeImageUrl(row[`ps_item_image_${g}`]);
+              if (gUrl && gUrl !== targetProd.cover && !targetProd.gallery.includes(gUrl)) {
+                targetProd.gallery.push(gUrl);
+              }
+            }
+
+            // Gabungkan data variasi, harga & stok dari sales_info
+            if (hasSalesCols || varName || varSku) {
+              if (!targetProd.price && price > 0) targetProd.price = price;
+              const finalVarName = varName || 'Standar';
+              const finalVarSku = varSku || `${targetProd.sku}-${targetProd.variants.length + 1}`;
+              const existingVar = targetProd.variants.find(v => v.sku === finalVarSku && v.option1 === finalVarName);
+
+              if (existingVar) {
+                if (price > 0) existingVar.price = price;
+                if (stock > 0) existingVar.stock = stock;
+                if (weight > 0) existingVar.weight = weight;
+                if (varImg) existingVar.img = varImg;
+              } else {
+                targetProd.variants.push({
+                  id: `v-${pId}-${targetProd.variants.length + 1}`,
+                  sku: finalVarSku,
+                  option1: finalVarName,
+                  option2: '',
+                  price: price || targetProd.price,
+                  stock,
+                  weight: weight || 50,
+                  img: varImg
+                });
+              }
+            } else if (varImg && targetProd.variants.length > 0) {
+              const emptyImgVar = targetProd.variants.find(v => !v.img);
+              if (emptyImgVar) emptyImgVar.img = varImg;
+            }
+          });
+
+          // Pastikan setiap produk memiliki minimal 1 varian & deskripsi
+          groupedShopee.forEach((prod) => {
+            if (!prod.description) prod.description = `${prod.name} — Katalog resmi SteRob Store.`;
+            if (prod.variants.length === 0) {
+              prod.variants.push({
+                id: `v-${prod.id}-1`,
+                sku: prod.sku,
+                option1: 'Standar',
+                option2: '',
+                price: prod.price || 10000,
+                stock: 10,
+                weight: 50,
+                img: ''
+              });
+            }
+            const totalStock = prod.variants.reduce((s, v) => s + v.stock, 0);
+            prod.badge = totalStock > 0 ? 'Tersedia' : 'Stok Habis';
+          });
+
+          importedProducts = Array.from(groupedShopee.values());
+        } else {
+          // Format Template SteRob Store / Excel Umum
+          const wb = workbooks[0].wb;
+          const mainSheetName = wb.SheetNames.includes('Katalog_Produk') ? 'Katalog_Produk' : wb.SheetNames[0];
+          const mainRows = XLSX.utils.sheet_to_json(wb.Sheets[mainSheetName], { defval: '' });
+
           const variationMap = {};
-          if (workbook.SheetNames.includes('Detail_Variasi_SKU')) {
-            const varRows = XLSX.utils.sheet_to_json(workbook.Sheets['Detail_Variasi_SKU'], { defval: '' });
+          if (wb.SheetNames.includes('Detail_Variasi_SKU')) {
+            const varRows = XLSX.utils.sheet_to_json(wb.Sheets['Detail_Variasi_SKU'], { defval: '' });
             varRows.forEach((vr, vIdx) => {
               const pCode = String(vr['Kode Produk'] || vr['id'] || '').trim();
               if (!pCode) return;
@@ -3903,12 +4063,7 @@
             });
           }
 
-          if (!mainRows || mainRows.length === 0) {
-            showToast('File Excel/CSV kosong atau tidak memiliki baris data.', 'error');
-            return;
-          }
-
-          const importedProducts = mainRows
+          importedProducts = mainRows
             .map((row, idx) => {
               const name = String(row['Nama Produk'] || row['name'] || row['Product Name'] || '').trim();
               if (!name) return null;
@@ -3991,64 +4146,62 @@
               };
             })
             .filter(Boolean);
+        }
 
-          if (importedProducts.length === 0) {
-            showToast('Tidak ditemukan baris produk valid. Pastikan kolom "Nama Produk" terisi.', 'error');
-            return;
-          }
+        if (importedProducts.length === 0) {
+          showToast('Tidak ditemukan baris produk valid. Pastikan format file Excel/Shopee benar.', 'error');
+          return;
+        }
 
-          // Ganti katalog dengan daftar penuh hasil impor
-          products = importedProducts;
-          activeCategory = 'Semua';
-          renderAdminProductsTable();
-          renderAdminDashboard();
-          renderHomeHighlights();
-          showToast(`Berhasil memuat ${importedProducts.length} produk dari ${file.name}! Menyinkronkan ke Supabase...`, 'info');
+        // Ganti katalog dengan daftar penuh hasil penggabungan
+        products = importedProducts;
+        activeCategory = 'Semua';
+        renderAdminProductsTable();
+        renderAdminDashboard();
+        renderHomeHighlights();
+        showToast(`Berhasil menggabungkan & memuat ${importedProducts.length} produk dari ${files.length} file! Menyinkronkan ke Supabase...`, 'info');
 
-          // Sinkronkan batch ke Supabase
-          if (supabaseClient) {
-            const prodRows = importedProducts.map(p => ({
-              id: p.id,
-              sku: p.sku,
-              name: p.name,
-              category: p.category,
-              price: p.price,
-              cover_url: p.cover || '',
-              description: p.description || '',
-              is_active: true
-            }));
+        // Sinkronkan batch ke Supabase
+        if (supabaseClient) {
+          const prodRows = importedProducts.map(p => ({
+            id: p.id,
+            sku: p.sku,
+            name: p.name,
+            category: p.category,
+            price: p.price,
+            cover_url: p.cover || '',
+            description: p.description || '',
+            is_active: true
+          }));
 
-            const varRows = [];
-            importedProducts.forEach(p => {
-              p.variants.forEach(v => {
-                varRows.push({
-                  id: v.id,
-                  product_id: p.id,
-                  sku: v.sku,
-                  option_name: v.option2 ? `${v.option1} • ${v.option2}` : v.option1,
-                  stock: v.stock,
-                  weight_gram: v.weight || 50,
-                  image_url: v.img || ''
-                });
+          const varRows = [];
+          importedProducts.forEach(p => {
+            p.variants.forEach(v => {
+              varRows.push({
+                id: v.id,
+                product_id: p.id,
+                sku: v.sku,
+                option_name: v.option2 ? `${v.option1} • ${v.option2}` : v.option1,
+                stock: v.stock,
+                weight_gram: v.weight || 50,
+                image_url: v.img || ''
               });
             });
+          });
 
-            // Upsert per 100 baris agar stabil di Supabase Free Tier
-            for (let i = 0; i < prodRows.length; i += 100) {
-              await supabaseClient.from('products').upsert(prodRows.slice(i, i + 100));
-            }
-            for (let i = 0; i < varRows.length; i += 100) {
-              await supabaseClient.from('product_variants').upsert(varRows.slice(i, i + 100));
-            }
-            showToast(`Seluruh ${importedProducts.length} produk & ${varRows.length} SKU tersimpan permanen ke Supabase!`, 'success');
+          for (let i = 0; i < prodRows.length; i += 100) {
+            await supabaseClient.from('products').upsert(prodRows.slice(i, i + 100));
           }
-        } catch (err) {
-          console.error('Import error:', err);
-          showToast('Gagal memproses file Excel/CSV. Periksa format kolom Anda.', 'error');
+          for (let i = 0; i < varRows.length; i += 100) {
+            await supabaseClient.from('product_variants').upsert(varRows.slice(i, i + 100));
+          }
+          showToast(`Seluruh ${importedProducts.length} produk & ${varRows.length} SKU tersimpan permanen ke Supabase!`, 'success');
         }
-      };
+      } catch (err) {
+        console.error('Import error:', err);
+        showToast('Gagal memproses file Excel/CSV. Periksa format kolom Anda.', 'error');
+      }
 
-      reader.readAsArrayBuffer(file);
       event.target.value = '';
     }
 
