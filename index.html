@@ -3848,9 +3848,9 @@
     function mapShopeeCategoryToSteRob(rawCat, productName = '') {
       const text = `${rawCat} ${productName}`.toLowerCase();
       if (/kabel|charger|power\s?bank|adapter\s?daya|usb\s?type/.test(text)) return 'Charger, Kabel & Power Bank';
-      if (/audio|earphone|headset|speaker|aux|mic/.test(text)) return 'Audio, Earphone & Speaker';
+      if (/audio|earphone|headset|speaker|aux|mic(?!ro)/.test(text)) return 'Audio, Earphone & Speaker';
       if (/holder|tripod|otg|stand|tongsis|case|tempered/.test(text)) return 'Aksesoris HP, Holder & Tripod';
-      if (/mobil|motor|kendaraan|kemoceng|helm/.test(text)) return 'Aksesoris & Perawatan Kendaraan';
+      if (/mobil(?!e)|motor|kendaraan|kemoceng|helm/.test(text)) return 'Aksesoris & Perawatan Kendaraan';
       if (/mouse|keyboard|gaming|gamepad/.test(text)) return 'Mouse & Perlengkapan Gaming';
       if (/baterai|battery|lampu|led|obeng|tespen|perkakas/.test(text)) return 'Baterai, Lampu & Perkakas';
       if (/sarung\s?tangan|gloves/.test(text)) return 'Sarung Tangan & Perlengkapan';
@@ -3885,6 +3885,34 @@
       showToast('Template Excel berhasil diunduh.', 'success');
     }
 
+    // Ekspor Shopee mencatat ukuran sheet hanya "A1", jadi hitung ulang dari sel yang benar-benar ada
+    function fixSheetRange(sheet) {
+      let maxR = 0, maxC = 0;
+      Object.keys(sheet).forEach(k => {
+        if (k[0] === '!') return;
+        const cell = XLSX.utils.decode_cell(k);
+        maxR = Math.max(maxR, cell.r);
+        maxC = Math.max(maxC, cell.c);
+      });
+      sheet['!ref'] = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxR, c: maxC } });
+    }
+
+    // Simpan per 100 baris. Jika kolom opsional belum ada di tabel, simpan tanpa kolom itu.
+    async function upsertInBatches(table, rows, optionalCol) {
+      let skipped = false;
+      for (let i = 0; i < rows.length; i += 100) {
+        let chunk = rows.slice(i, i + 100);
+        if (skipped) chunk = chunk.map(({ [optionalCol]: _, ...rest }) => rest);
+        let { error } = await supabaseClient.from(table).upsert(chunk);
+        if (error && !skipped && String(error.message).includes(`'${optionalCol}'`)) {
+          skipped = true;
+          ({ error } = await supabaseClient.from(table).upsert(chunk.map(({ [optionalCol]: _, ...rest }) => rest)));
+        }
+        if (error) throw new Error(`${table}: ${error.message}`);
+      }
+      return skipped;
+    }
+
     async function handleAdminBulkCatalogImport(event) {
       const files = Array.from(event.target.files || []);
       if (files.length === 0) return;
@@ -3916,6 +3944,7 @@
         workbooks.forEach(({ wb }) => {
           wb.SheetNames.forEach((sName) => {
             const sheet = wb.Sheets[sName];
+            fixSheetRange(sheet);
             const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
             if (!matrix || matrix.length === 0) return;
 
@@ -3959,12 +3988,12 @@
               row[k.trim().toLowerCase()] = rawRow[k];
             });
 
-            const pId = String(row['ps_product_id'] || row['product id'] || '').replace(/\.0$/, '').trim();
+            const pId = String(row['et_title_product_id'] || row['ps_product_id'] || row['product id'] || '').replace(/\.0$/, '').trim();
             // Lewati baris kosong atau baris deskripsi header bawaan Shopee
             if (!pId || !/^\d+$/.test(pId)) return;
 
             const rawName = String(row['et_title_product_name'] || row['ps_product_name'] || '').trim();
-            const rawCat = String(row['ps_category'] || row['et_title_category'] || '').trim();
+            const rawCat = String(row['et_title_product_category'] || row['ps_category'] || row['et_title_category'] || '').trim();
             const parentSku = String(row['et_title_parent_sku'] || row['ps_sku_parent_short'] || '').trim();
             const varSku = String(row['et_title_variation_sku'] || '').trim();
             const varName = String(row['et_title_variation_name'] || '').trim();
@@ -4009,10 +4038,17 @@
             // Gabungkan data foto dari media_info
             if (coverImg && !targetProd.cover) targetProd.cover = coverImg;
             for (let g = 1; g <= 8; g++) {
-              const gUrl = normalizeShopeeImageUrl(row[`ps_item_image_${g}`]);
+              const gUrl = normalizeShopeeImageUrl(row[`ps_item_image.${g}`] || row[`ps_item_image_${g}`]);
               if (gUrl && gUrl !== targetProd.cover && !targetProd.gallery.includes(gUrl)) {
                 targetProd.gallery.push(gUrl);
               }
+            }
+
+            // Foto per variasi dari media_info
+            for (let n = 1; n <= 14; n++) {
+              const optName = String(row[`et_title_option_${n}_for_variation_1`] || '').trim();
+              const optImg = normalizeShopeeImageUrl(row[`et_title_option_image_${n}_for_variation_1`]);
+              if (optName && optImg) (targetProd.optImgs = targetProd.optImgs || {})[optName.toLowerCase()] = optImg;
             }
 
             // Gabungkan data variasi, harga & stok dari sales_info
@@ -4060,6 +4096,11 @@
                 img: ''
               });
             }
+            prod.variants.forEach(v => {
+              const key = v.option1.split(',')[0].trim().toLowerCase();
+              if (!v.img && prod.optImgs && prod.optImgs[key]) v.img = prod.optImgs[key];
+            });
+            delete prod.optImgs;
             const totalStock = prod.variants.reduce((s, v) => s + v.stock, 0);
             prod.badge = totalStock > 0 ? 'Tersedia' : 'Stok Habis';
           });
@@ -4200,6 +4241,7 @@
             price: p.price,
             cover_url: p.cover || '',
             description: p.description || '',
+            gallery: p.gallery || [],
             is_active: true
           }));
 
@@ -4211,6 +4253,7 @@
                 product_id: p.id,
                 sku: v.sku,
                 option_name: v.option2 ? `${v.option1} • ${v.option2}` : v.option1,
+                price: v.price,
                 stock: v.stock,
                 weight_gram: v.weight || 50,
                 image_url: v.img || ''
@@ -4218,13 +4261,18 @@
             });
           });
 
-          for (let i = 0; i < prodRows.length; i += 100) {
-            await supabaseClient.from('products').upsert(prodRows.slice(i, i + 100));
+          try {
+            const noGallery = await upsertInBatches('products', prodRows, 'gallery');
+            const noPrice = await upsertInBatches('product_variants', varRows, 'price');
+            if (noGallery || noPrice) {
+              showToast('Produk tersimpan, tapi foto galeri / harga per variasi belum. Jalankan SQL tambahan di Supabase lalu impor ulang.', 'warning');
+            } else {
+              showToast(`Seluruh ${importedProducts.length} produk & ${varRows.length} SKU tersimpan permanen ke Supabase!`, 'success');
+            }
+          } catch (dbErr) {
+            console.error('Supabase error:', dbErr);
+            showToast(`Produk tampil di layar, tapi GAGAL disimpan ke Supabase: ${dbErr.message}`, 'error');
           }
-          for (let i = 0; i < varRows.length; i += 100) {
-            await supabaseClient.from('product_variants').upsert(varRows.slice(i, i + 100));
-          }
-          showToast(`Seluruh ${importedProducts.length} produk & ${varRows.length} SKU tersimpan permanen ke Supabase!`, 'success');
         }
       } catch (err) {
         console.error('Import error:', err);
@@ -4420,7 +4468,7 @@
                 sku: v.sku,
                 option1: v.option_name,
                 option2: '',
-                price: Number(row.price),
+                price: Number(v.price) || Number(row.price),
                 stock: Number(v.stock),
                 weight: Number(v.weight_gram) || 50,
                 img: v.image_url || ''
@@ -4439,7 +4487,7 @@
               active: row.is_active !== false,
               iconType: localMeta.iconType || 'cable-usbc',
               cover: row.cover_url || localMeta.cover || '',
-              gallery: localMeta.gallery || [],
+              gallery: (row.gallery && row.gallery.length ? row.gallery : localMeta.gallery) || [],
               description: row.description || '',
               variants: matchedVars.length > 0
                 ? matchedVars
