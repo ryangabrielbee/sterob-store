@@ -3911,17 +3911,40 @@
 
         const workbooks = await Promise.all(files.map(readWorkbook));
 
-        // Kumpulkan semua baris dari file-file yang dipilih
+        // Kumpulkan semua baris dari file-file yang dipilih (otomatis deteksi posisi baris header Shopee)
         let allSheetsRows = [];
         workbooks.forEach(({ wb }) => {
-          const sheetName = wb.SheetNames.includes('Katalog_Produk') ? 'Katalog_Produk' : wb.SheetNames[0];
-          const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { defval: '' });
-          allSheetsRows = allSheetsRows.concat(rows);
+          wb.SheetNames.forEach((sName) => {
+            const sheet = wb.Sheets[sName];
+            const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+            if (!matrix || matrix.length === 0) return;
+
+            // Cari baris header (misal baris ke-3/4 pada ekspor Shopee yang memuat 'ps_product_id' atau 'Kode Produk')
+            let headerRowIdx = 0;
+            for (let r = 0; r < Math.min(matrix.length, 15); r++) {
+              const rowCells = (matrix[r] || []).map(c => String(c || '').trim().toLowerCase());
+              if (
+                rowCells.includes('ps_product_id') ||
+                rowCells.includes('et_title_product_name') ||
+                rowCells.includes('kode produk') ||
+                rowCells.includes('nama produk')
+              ) {
+                headerRowIdx = r;
+                break;
+              }
+            }
+
+            const rows = XLSX.utils.sheet_to_json(sheet, { range: headerRowIdx, defval: '' });
+            allSheetsRows = allSheetsRows.concat(rows);
+          });
         });
 
         // Deteksi format ekspor Shopee Mass Update (basic_info, sales_info, media_info)
         const isShopeeMassFormat = allSheetsRows.some(r =>
-          Object.keys(r).some(k => k.startsWith('ps_') || k.startsWith('et_title_'))
+          Object.keys(r).some(k => {
+            const lk = k.trim().toLowerCase();
+            return lk.startsWith('ps_') || lk.startsWith('et_title_') || lk === 'ps_product_id';
+          })
         );
 
         let importedProducts = [];
@@ -3929,12 +3952,18 @@
         if (isShopeeMassFormat) {
           const groupedShopee = new Map();
 
-          allSheetsRows.forEach((row) => {
-            const pId = String(row['ps_product_id'] || '').trim();
-            // Lewati baris kosong atau baris deskripsi header bawaan Shopee
-            if (!pId || pId.startsWith('ps_') || pId.startsWith('et_title_') || !/^\d+$/.test(pId)) return;
+          allSheetsRows.forEach((rawRow) => {
+            // Normalisasi kunci kolom menjadi huruf kecil & trim
+            const row = {};
+            Object.keys(rawRow).forEach(k => {
+              row[k.trim().toLowerCase()] = rawRow[k];
+            });
 
-            const rawName = String(row['et_title_product_name'] || '').trim();
+            const pId = String(row['ps_product_id'] || row['product id'] || '').replace(/\.0$/, '').trim();
+            // Lewati baris kosong atau baris deskripsi header bawaan Shopee
+            if (!pId || !/^\d+$/.test(pId)) return;
+
+            const rawName = String(row['et_title_product_name'] || row['ps_product_name'] || '').trim();
             const rawCat = String(row['ps_category'] || row['et_title_category'] || '').trim();
             const parentSku = String(row['et_title_parent_sku'] || row['ps_sku_parent_short'] || '').trim();
             const varSku = String(row['et_title_variation_sku'] || '').trim();
