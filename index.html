@@ -663,9 +663,9 @@
           <div>
             <div class="text-xs sm:text-sm font-extrabold text-[#F8F5EE] flex items-center gap-2">
               <span>Keamanan Akun Administrator Terlindungi</span>
-              <span class="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold">2FA TOTP AKTIF</span>
+              <span class="text-[10px] bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 px-2 py-0.5 rounded-full font-bold">OTP EMAIL AKTIF</span>
             </div>
-            <p class="text-[11px] text-[#A39E93] mt-0.5">Sesi Seller Centre diverifikasi melalui Google Authenticator (<code class="text-[#F5D061]">Sterobstore@gmail.com</code>).</p>
+            <p class="text-[11px] text-[#A39E93] mt-0.5">Sesi Seller Centre diverifikasi melalui kode OTP email (<code class="text-[#F5D061]">Sterobstore@gmail.com</code>).</p>
           </div>
         </div>
       </div>
@@ -853,9 +853,6 @@
               <button type="button" onclick="fillDemoCredentials('buyer')" class="bg-[#0D0D11] hover:bg-[#1E1B12] border border-[#D4AF37]/35 text-[#F5D061] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer">
                 Demo Pembeli: budi@gmail.com
               </button>
-              <button type="button" onclick="fillDemoCredentials('admin')" class="bg-[#0D0D11] hover:bg-[#1E1B12] border border-[#D4AF37]/35 text-[#F5D061] px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer">
-                Demo Admin: Sterobstore@gmail.com
-              </button>
             </div>
           </div>
         </div>
@@ -892,11 +889,11 @@
         <div class="text-center space-y-1.5">
           <div class="inline-flex items-center gap-1.5 bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[#F5D061] px-3 py-1 rounded-full text-[11px] font-extrabold">
             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
-            GOOGLE AUTHENTICATOR 2FA
+            VERIFIKASI EMAIL
           </div>
           <h3 class="font-luxury text-lg font-extrabold text-[#F8F5EE]">Verifikasi Keamanan Admin</h3>
           <p class="text-xs text-[#A39E93] leading-relaxed">
-            Akun Administrator (<strong id="2fa-admin-email" class="text-[#F5D061]">Sterobstore@gmail.com</strong>) terdeteksi. Masukkan 6 digit kode OTP dari aplikasi Google Authenticator untuk melanjutkan ke Seller Centre.
+            Akun Administrator (<strong id="2fa-admin-email" class="text-[#F5D061]">Sterobstore@gmail.com</strong>) terdeteksi. Masukkan 6 digit kode OTP yang dikirim ke Gmail tersebut (cek juga folder Spam) untuk melanjutkan ke Seller Centre.
           </p>
         </div>
 
@@ -909,32 +906,6 @@
             <input type="text" inputmode="numeric" maxlength="1" class="otp-box w-10 h-12 sm:w-11 sm:h-12 text-center text-lg font-extrabold font-mono bg-[#0D0D11] border-2 border-[#D4AF37]/40 focus:border-[#F5D061] rounded-xl text-[#F5D061] focus:outline-none" />
             <input type="text" inputmode="numeric" maxlength="1" class="otp-box w-10 h-12 sm:w-11 sm:h-12 text-center text-lg font-extrabold font-mono bg-[#0D0D11] border-2 border-[#D4AF37]/40 focus:border-[#F5D061] rounded-xl text-[#F5D061] focus:outline-none" />
             <input type="text" inputmode="numeric" maxlength="1" class="otp-box w-10 h-12 sm:w-11 sm:h-12 text-center text-lg font-extrabold font-mono bg-[#0D0D11] border-2 border-[#D4AF37]/40 focus:border-[#F5D061] rounded-xl text-[#F5D061] focus:outline-none" />
-          </div>
-
-          <!-- Simulasi Aplikasi Google Authenticator Live -->
-          <div class="bg-[#0D0D11] border border-[#D4AF37]/30 rounded-xl p-3.5 space-y-2.5">
-            <div class="flex items-center justify-between">
-              <div class="flex items-center gap-2">
-                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                <span class="text-[11px] font-bold text-[#F8F5EE]">Simulasi Aplikasi Google Authenticator</span>
-              </div>
-              <span class="text-[11px] font-mono font-bold text-[#F5D061]">Reset: <span id="totp-timer-sec">30</span>s</span>
-            </div>
-
-            <!-- Progress Bar Timer 30 Detik -->
-            <div class="w-full h-1.5 bg-[#18181E] rounded-full overflow-hidden">
-              <div id="totp-progress-bar" class="h-full gold-gradient-bg transition-all duration-1000" style="width: 100%"></div>
-            </div>
-
-            <div class="flex items-center justify-between pt-0.5">
-              <div>
-                <div id="live-totp-display" class="font-mono text-xl font-extrabold tracking-[0.2em] text-[#F5D061]">482 910</div>
-                <div class="text-[10px] text-[#A39E93] font-mono mt-0.5">Secret Key: JBSW Y3DP EHPK 3PXP</div>
-              </div>
-              <button type="button" onclick="pasteLiveTotpCode()" class="gold-gradient-bg text-[#09090B] font-extrabold px-3 py-1.5 rounded-lg text-xs shadow cursor-pointer">
-                Tempel Kode OTP
-              </button>
-            </div>
           </div>
 
           <div class="flex gap-2 pt-1">
@@ -1155,11 +1126,10 @@
     const ADMIN_ACCOUNT = {
       uid: 'admin-sterob-001',
       email: 'Sterobstore@gmail.com',
-      password: 'Sterob@B47',
       name: 'Administrator SteRob',
       role: 'admin',
       emailVerified: true,
-      providers: ['password', '2fa-totp']
+      providers: ['password', 'email-otp']
     };
 
     let buyerUsersDB = [
@@ -1176,8 +1146,6 @@
 
     let currentUser = null;
     let pendingAdmin2FA = null;
-    let currentLiveTotpCode = '482910';
-    let totpInterval = null;
 
     let couriersConfig = [
       {
@@ -2091,10 +2059,6 @@
     }
 
     function closeAuthModal() {
-      if (totpInterval) {
-        clearInterval(totpInterval);
-        totpInterval = null;
-      }
       pendingAdmin2FA = null;
       document.getElementById('auth-modal').classList.add('hidden');
     }
@@ -2150,93 +2114,58 @@
       });
     }
 
-    function generateTotpCode() {
-      const code = String(Math.floor(100000 + Math.random() * 900000));
-      currentLiveTotpCode = code;
-      const displayEl = document.getElementById('live-totp-display');
-      if (displayEl) {
-        displayEl.textContent = `${code.slice(0, 3)} ${code.slice(3)}`;
-      }
+    async function startAdminLogin(email, password) {
+      if (!supabaseClient) return showToast('Supabase tidak tersambung. Periksa internet lalu muat ulang.', 'error');
+      const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error) return showToast('Email atau password admin salah.', 'error');
+      // Password benar: tutup sesi ini, sesi admin baru dibuat setelah OTP cocok
+      await supabaseClient.auth.signOut({ scope: 'local' });
+      const { error: otpError } = await supabaseClient.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+      if (otpError) return showToast(`Gagal mengirim OTP: ${otpError.message}`, 'error');
+      triggerAdmin2FAStep(email);
     }
 
-    function startLiveTotpSimulator() {
-      if (totpInterval) clearInterval(totpInterval);
-      generateTotpCode();
-      let remaining = 30;
-      const secEl = document.getElementById('totp-timer-sec');
-      const barEl = document.getElementById('totp-progress-bar');
-
-      if (secEl) secEl.textContent = remaining;
-      if (barEl) barEl.style.width = '100%';
-
-      totpInterval = setInterval(() => {
-        remaining -= 1;
-        if (remaining <= 0) {
-          remaining = 30;
-          generateTotpCode();
-        }
-        if (secEl) secEl.textContent = remaining;
-        if (barEl) barEl.style.width = `${(remaining / 30) * 100}%`;
-      }, 1000);
-    }
-
-    function triggerAdmin2FAStep(adminEmail, supabaseUserObj = null) {
-      pendingAdmin2FA = {
-        ...ADMIN_ACCOUNT,
-        uid: supabaseUserObj?.id || ADMIN_ACCOUNT.uid,
-        email: adminEmail || ADMIN_ACCOUNT.email
-      };
-      document.getElementById('2fa-admin-email').textContent = pendingAdmin2FA.email;
+    function triggerAdmin2FAStep(adminEmail) {
+      pendingAdmin2FA = { ...ADMIN_ACCOUNT, email: adminEmail };
+      document.getElementById('2fa-admin-email').textContent = adminEmail;
       document.getElementById('auth-step-1').classList.add('hidden');
       document.getElementById('auth-step-2fa').classList.remove('hidden');
-
       const boxes = document.querySelectorAll('#otp-inputs-container .otp-box');
       boxes.forEach(b => (b.value = ''));
       if (boxes[0]) boxes[0].focus();
+      showToast('Kode OTP sudah dikirim. Silakan buka Gmail.', 'info');
+    }
 
-      startLiveTotpSimulator();
-      showToast('Akun Administrator terdeteksi. Masukkan 6 digit Google Authenticator.', 'info');
+    function sessionUsedOtp(session) {
+      try {
+        const part = session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+        return (JSON.parse(atob(part)).amr || []).some(a => a.method === 'otp');
+      } catch (_) {
+        return false;
+      }
     }
 
     function backToAuthStep1() {
-      if (totpInterval) {
-        clearInterval(totpInterval);
-        totpInterval = null;
-      }
       pendingAdmin2FA = null;
-      const step1 = document.getElementById('auth-step-1');
-      const step2 = document.getElementById('auth-step-2fa');
-      if (step1) step1.classList.remove('hidden');
-      if (step2) step2.classList.add('hidden');
-    }
-
-    function pasteLiveTotpCode() {
-      const boxes = document.querySelectorAll('#otp-inputs-container .otp-box');
-      currentLiveTotpCode.split('').forEach((digit, idx) => {
-        if (boxes[idx]) boxes[idx].value = digit;
-      });
-      showToast('Kode 6-digit OTP berhasil ditempel.', 'success');
+      document.getElementById('auth-step-1').classList.remove('hidden');
+      document.getElementById('auth-step-2fa').classList.add('hidden');
     }
 
     async function verifyAdmin2FA(e) {
       e.preventDefault();
       const boxes = document.querySelectorAll('#otp-inputs-container .otp-box');
-      const enteredCode = Array.from(boxes).map(b => b.value.trim()).join('');
+      const token = Array.from(boxes).map(b => b.value.trim()).join('');
+      if (token.length < 6) return showToast('Masukkan lengkap 6 digit kode OTP.', 'warning');
+      if (!pendingAdmin2FA) return backToAuthStep1();
 
-      if (enteredCode.length < 6) {
-        showToast('Masukkan lengkap 6 digit kode Google Authenticator.', 'warning');
-        return;
-      }
+      const { data, error } = await supabaseClient.auth.verifyOtp({ email: pendingAdmin2FA.email, token, type: 'email' });
+      if (error) return showToast('Kode OTP salah atau kedaluwarsa. Kembali lalu login ulang untuk kode baru.', 'error');
 
-      if (enteredCode !== currentLiveTotpCode) {
-        showToast('Kode OTP tidak cocok atau sudah kedaluwarsa. Klik "Tempel Kode OTP".', 'error');
-        return;
-      }
-
-      currentUser = pendingAdmin2FA || ADMIN_ACCOUNT;
+      currentUser = { ...pendingAdmin2FA, uid: data.user.id };
+      pendingAdmin2FA = null;
       closeAuthModal();
       updateAuthUI();
-      showToast('Verifikasi 2FA Berhasil! Menyinkronkan data Seller Centre...', 'success');
+      showToast('Verifikasi berhasil! Menyinkronkan data Seller Centre...', 'success');
       await seedInitialProductsIfEmpty();
       await syncFromSupabase();
       switchView('admin');
@@ -2357,7 +2286,6 @@
     function fillDemoCredentials(type) {
       if (type === 'admin') {
         document.getElementById('login-email-input').value = ADMIN_ACCOUNT.email;
-        document.getElementById('login-pass-input').value = ADMIN_ACCOUNT.password;
       } else {
         document.getElementById('login-email-input').value = 'budi@gmail.com';
         document.getElementById('login-pass-input').value = 'password123';
@@ -2369,16 +2297,13 @@
       const email = document.getElementById('login-email-input').value.trim().toLowerCase();
       const password = document.getElementById('login-pass-input').value;
 
+      if (email === ADMIN_ACCOUNT.email.toLowerCase()) return startAdminLogin(email, password);
+
       // 1. Autentikasi via Supabase Auth terlebih dahulu
       if (supabaseClient) {
         const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
 
         if (!error && data?.user) {
-          if (email === ADMIN_ACCOUNT.email.toLowerCase()) {
-            triggerAdmin2FAStep(data.user.email, data.user);
-            return;
-          }
-
           currentUser = {
             uid: data.user.id,
             email: data.user.email,
@@ -2394,23 +2319,11 @@
           return;
         }
 
-        // Jika gagal login Supabase untuk Admin, tetap periksa fallback lokal agar trial tidak terblokir
-        if (email !== ADMIN_ACCOUNT.email.toLowerCase()) {
-          showToast(error?.message || 'Email atau password salah. Pastikan akun sudah terdaftar.', 'error');
-          return;
-        }
-      }
-
-      // 2. Fallback Lokal / Trial Mode
-      if (email === ADMIN_ACCOUNT.email.toLowerCase()) {
-        if (password !== ADMIN_ACCOUNT.password) {
-          showToast('Password Admin tidak sesuai. Periksa kembali kredensial Anda.', 'error');
-          return;
-        }
-        triggerAdmin2FAStep(ADMIN_ACCOUNT.email);
+        showToast(error?.message || 'Email atau password salah. Pastikan akun sudah terdaftar.', 'error');
         return;
       }
 
+      // 2. Fallback Lokal / Trial Mode (khusus pembeli)
       const existing = buyerUsersDB.find(u => u.email === email);
       if (!existing) {
         showToast('Email belum terdaftar. Silakan buat akun melalui tab "Daftar Akun Baru".', 'error');
@@ -2513,7 +2426,7 @@
 
       // Jika email Google cocok dengan akun Administrator, wajib lewati Google Authenticator 2FA
       if (gEmail === ADMIN_ACCOUNT.email.toLowerCase()) {
-        triggerAdmin2FAStep(ADMIN_ACCOUNT.email);
+        showToast('Akun admin harus login dengan email, password, dan OTP.', 'warning');
         return;
       }
 
@@ -4607,6 +4520,7 @@
         const sessionUser = data?.session?.user;
         if (sessionUser) {
           const isAdmin = sessionUser.email?.toLowerCase() === ADMIN_ACCOUNT.email.toLowerCase();
+          if (isAdmin && !sessionUsedOtp(data.session)) return;
           currentUser = {
             uid: sessionUser.id,
             email: sessionUser.email,
