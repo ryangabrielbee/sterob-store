@@ -3411,6 +3411,7 @@
               ` : ''}
               ${o.status === 'Pesanan Diterima' ? `<div class="w-full text-right text-[11px] text-[#A39E93]">Menunggu penjual memproses. Masih bisa dibatalkan sampai pesanan berstatus Sedang Dikemas.</div>` : ''}
               ${o.status === 'Sedang Dikemas' ? `<div class="w-full text-right text-[11px] text-[#A39E93]">Pesanan sedang diproses penjual dan tidak bisa dibatalkan.</div>` : ''}
+              ${o.status === 'Dibatalkan' && o.cancelledBy === 'penjual' ? `<div class="w-full text-right text-[11px] text-red-300">Dibatalkan oleh penjual: ${o.cancelReason}</div>` : ''}
               ${o.status === 'Komplain' ? `<div class="w-full text-right text-[11px] text-orange-300">Komplain: ${o.complaintReason}. Penjual akan menghubungi Anda lewat WhatsApp.</div>` : ''}
               ${o.status === 'Dibatalkan' && o.cancelledPaid ? `<div class="w-full text-right text-[11px] text-amber-300">Dana akan dikembalikan oleh penjual. Hubungi WhatsApp toko bila belum diterima.</div>` : ''}
               ${o.status === 'Dikirim' ? `
@@ -3535,6 +3536,8 @@
                 <a href="https://wa.me/${String(o.buyerPhone || '').replace(/\D/g, '').replace(/^0/, '62')}" target="_blank" rel="noopener" class="border border-[#D4AF37]/40 text-[#F5D061] font-bold px-3.5 py-2 rounded-xl text-xs">Hubungi Pembeli</a>
                 <button onclick="resolveComplaint('${o.id}')" class="gold-gradient-bg text-[#09090B] font-extrabold px-3.5 py-2 rounded-xl text-xs shadow cursor-pointer">Tandai Komplain Selesai</button>
               ` : ''}
+              ${['Pesanan Diterima', 'Sedang Dikemas'].includes(o.status) ? `<button onclick="openRejectOrder('${o.id}')" class="border border-red-400/50 text-red-300 font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer">Tolak Pesanan</button>` : ''}
+              ${o.status === 'Dibatalkan' ? `<div class="w-full text-xs text-red-300">Dibatalkan oleh ${o.cancelledBy || 'pembeli'}${o.cancelReason ? ': ' + o.cancelReason : ''}</div>` : ''}
               ${o.status === 'Dibatalkan' && o.cancelledPaid ? `<span class="text-xs font-bold text-amber-300">Perlu refund ke pembeli</span>` : ''}
               ${o.status === 'Sedang Dikemas' || o.status === 'Dikirim' ? `
                 <button onclick="openShippingLabelModal('${o.id}')" class="gold-gradient-bg text-[#09090B] font-extrabold px-3.5 py-2 rounded-xl text-xs shadow cursor-pointer">
@@ -4327,6 +4330,37 @@
       }
     }
 
+    function mapOrderRow(o) {
+      return {
+            id: o.id,
+            buyerEmail: o.buyer_email,
+            buyerName: o.buyer_name,
+            buyerPhone: o.buyer_phone,
+            city: o.city,
+            address: o.address,
+            postalCode: o.postal_code || '',
+            items: Array.isArray(o.items) ? o.items : [],
+            subtotal: Number(o.subtotal),
+            shippingCost: Number(o.shipping_cost),
+            grandTotal: Number(o.grand_total),
+            courierId: (o.courier_name || 'jnt').toLowerCase().replace(/[^a-z]/g, ''),
+            courierName: o.courier_name,
+            courierService: o.courier_service,
+            paymentMethod: o.payment_method,
+            status: o.status,
+            trackingNumber: o.tracking_number || '',
+            paymentUrl: o.payment_url,
+            cancelledPaid: !!o.cancelled_paid,
+            complaintReason: o.complaint_reason || '',
+            complaintNote: o.complaint_note || '',
+            cancelReason: o.cancel_reason || '',
+            cancelledBy: o.cancelled_by || '',
+            createdAt: o.created_at
+              ? new Date(o.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) + ' WIB'
+              : 'Baru saja'
+      };
+    }
+
     async function syncFromSupabase() {
       if (!supabaseClient) return;
       try {
@@ -4386,32 +4420,7 @@
           .order('created_at', { ascending: false });
 
         if (!ordErr && dbOrders && dbOrders.length > 0) {
-          orders = dbOrders.map(o => ({
-            id: o.id,
-            buyerEmail: o.buyer_email,
-            buyerName: o.buyer_name,
-            buyerPhone: o.buyer_phone,
-            city: o.city,
-            address: o.address,
-            postalCode: o.postal_code || '',
-            items: Array.isArray(o.items) ? o.items : [],
-            subtotal: Number(o.subtotal),
-            shippingCost: Number(o.shipping_cost),
-            grandTotal: Number(o.grand_total),
-            courierId: (o.courier_name || 'jnt').toLowerCase().replace(/[^a-z]/g, ''),
-            courierName: o.courier_name,
-            courierService: o.courier_service,
-            paymentMethod: o.payment_method,
-            status: o.status,
-            trackingNumber: o.tracking_number || '',
-            paymentUrl: o.payment_url,
-            cancelledPaid: !!o.cancelled_paid,
-            complaintReason: o.complaint_reason || '',
-            complaintNote: o.complaint_note || '',
-            createdAt: o.created_at
-              ? new Date(o.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) + ' WIB'
-              : 'Baru saja'
-          }));
+          orders = dbOrders.map(mapOrderRow);
         }
 
         updateBadges();
@@ -4597,6 +4606,44 @@
     }
     async function simulatePaymentWebhook() {}
     function openPaymentGatewayModal(orderId) { openPaymentModal(orderId); }
+    function openRejectOrder(orderId) {
+      document.getElementById('reject-box')?.remove();
+      document.body.insertAdjacentHTML('beforeend', `<div id="reject-box" class="fixed inset-0 z-[90] bg-black/80 flex items-center justify-center p-4">
+        <div class="obsidian-card rounded-2xl p-5 w-full max-w-md space-y-3">
+          <h3 class="font-luxury text-lg font-extrabold text-[#F5D061]">Tolak Pesanan</h3>
+          <p class="text-xs text-[#A39E93]">Alasan ini akan dilihat pembeli. Hanya pesanan yang belum dikirim yang bisa ditolak. Stok otomatis dikembalikan.</p>
+          <select id="reject-reason" class="w-full bg-[#18181E] border border-[#D4AF37]/25 rounded-xl px-3 py-2 text-sm">
+            <option>Stok habis</option><option>Barang rusak atau cacat</option><option>Alamat tidak terjangkau kurir</option><option>Lainnya</option></select>
+          <textarea id="reject-note" rows="3" maxlength="300" placeholder="Keterangan untuk pembeli (wajib)" class="w-full bg-[#0D0D11] border border-[#D4AF37]/25 rounded-xl px-3 py-2 text-sm"></textarea>
+          <div class="flex gap-2">
+            <button type="button" onclick="document.getElementById('reject-box').remove()" class="flex-1 border border-[#D4AF37]/40 text-[#F5D061] font-bold py-2.5 rounded-xl text-xs">Kembali</button>
+            <button type="button" onclick="rejectOrder('${orderId}')" class="flex-1 bg-red-500/80 text-white font-extrabold py-2.5 rounded-xl text-xs">Tolak Pesanan</button></div>
+        </div></div>`);
+    }
+    async function rejectOrder(orderId) {
+      const note = document.getElementById('reject-note').value.trim();
+      if (note.length < 5) return showToast('Isi keterangan untuk pembeli.', 'warning');
+      const alasan = document.getElementById('reject-reason').value + ' - ' + note;
+      const { error } = await supabaseClient.rpc('tolak_pesanan', { oid: orderId, alasan });
+      if (error) return showToast(error.message, 'error');
+      document.getElementById('reject-box').remove();
+      await refreshOrders();
+      showToast('Pesanan ditolak. Jika sudah dibayar, kembalikan dana pembeli.', 'success');
+    }
+    async function refreshOrders() {
+      if (!currentUser || !supabaseClient) return;
+      const { data, error } = await supabaseClient.from('orders').select('*').order('created_at', { ascending: false });
+      if (error || !data) return;
+      const before = orders.filter(o => o.status === 'Pesanan Diterima').length;
+      orders = data.map(mapOrderRow);
+      updateBadges();
+      const shown = id => document.getElementById(id) && !document.getElementById(id).classList.contains('hidden');
+      if (shown('view-orders')) renderBuyerOrders();
+      if (shown('view-admin') && shown('admin-panel-orders')) renderAdminDashboard();
+      if (currentUser.role === 'admin' && orders.filter(o => o.status === 'Pesanan Diterima').length > before)
+        showToast('Ada pesanan baru yang perlu diterima.', 'info');
+    }
+    setInterval(() => { if (!document.hidden) refreshOrders(); }, 30000);
     async function confirmOrderReceived(orderId) {
       if (!confirm('Pesanan sudah diterima dan sesuai? Setelah dikonfirmasi, pesanan dinyatakan selesai.')) return;
       if (!await server({ action: 'selesai', orderId })) return;
