@@ -2393,9 +2393,9 @@
       const cartBadge = document.getElementById('cart-badge');
       if (cartBadge) cartBadge.textContent = totalCartQty;
 
-      const userOrders = currentUser && currentUser.role === 'buyer'
-        ? orders.filter(o => o.buyerEmail === currentUser.email)
-        : orders;
+      const userOrders = currentUser
+        ? orders.filter(o => String(o.buyerEmail).toLowerCase() === String(currentUser.email).toLowerCase())
+        : [];
       const activeOrdersCount = userOrders.filter(o => o.status === 'Belum Bayar' || o.status === 'Pesanan Diterima' || o.status === 'Sedang Dikemas' || o.status === 'Dikirim').length;
       const ordersBadge = document.getElementById('orders-badge');
       if (ordersBadge) {
@@ -3337,9 +3337,9 @@
       }).join('');
 
       const listContainer = document.getElementById('buyer-orders-list');
-      const userOrders = currentUser && currentUser.role === 'buyer'
-        ? orders.filter(o => o.buyerEmail === currentUser.email)
-        : orders;
+      const userOrders = currentUser
+        ? orders.filter(o => String(o.buyerEmail).toLowerCase() === String(currentUser.email).toLowerCase())
+        : [];
 
       const filtered = userOrders.filter(o => activeBuyerOrderTab === 'Semua' || o.status === activeBuyerOrderTab);
 
