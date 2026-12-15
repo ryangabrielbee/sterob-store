@@ -1,0 +1,7 @@
+---
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home/stez9222/public_html/
+    - /bin/cp index.html $DEPLOYPATH
+    - /bin/cp SterobStore_2.png $DEPLOYPATH
+    
