@@ -4543,7 +4543,13 @@
     const cartKey = () => cartItems().map(i => i.variantId + 'x' + i.qty).join();
     function getAvailableShippingServices() {
       if (ship.key !== cartKey()) return [];
-      return ship.rates.map(r => ({ code: r.code + '|' + r.service, courierId: r.code, courierName: r.name, name: r.service, etd: r.etd, cost: r.cost }));
+      const kg = cartItems().reduce((sum, i) => sum + i.weight * i.qty, 0) / 1000;
+      return ship.rates
+        .filter(r => kg >= 10 || !/^(JTR|GOKIL)/i.test(r.service))
+        .sort((x, y) => x.cost - y.cost)
+        .map(r => ({ code: r.code + '|' + r.service, courierId: r.code, courierName: r.name,
+          name: `${{ jne: 'JNE', jnt: 'J&T', sicepat: 'SiCepat' }[r.code] || r.code} ${r.service}`,
+          etd: String(r.etd || '').replace(/days?/i, 'hari').trim() || '(tidak tersedia)', cost: r.cost }));
     }
     async function findPlace() {
       const q = document.getElementById('dest-q').value.trim();
