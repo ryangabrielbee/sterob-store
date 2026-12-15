@@ -4525,6 +4525,14 @@
       updateBadges();
       renderHomeHighlights();
       await syncFromSupabase();
+      // Kembali dari halaman pembayaran Midtrans: tampilkan daftar pesanan
+      if (new URLSearchParams(location.search).has('order_id')) {
+        history.replaceState(null, '', location.pathname);
+        if (currentUser) {
+          switchView('orders');
+          showToast('Terima kasih! Status pembayaran akan diperbarui otomatis.', 'success');
+        }
+      }
     });
   </script>
   <script>
