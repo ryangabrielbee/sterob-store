@@ -133,7 +133,7 @@
           Dikirim dari Gudang Semarang
         </span>
         <span class="hidden sm:inline text-[#D4AF37]/30">|</span>
-        <span class="hidden sm:inline text-[#A39E93]">7 Kurir Resmi • QRIS & Virtual Account Otomatis</span>
+        <span class="hidden sm:inline text-[#A39E93]">JNE, J&T, SiCepat • QRIS & Virtual Account Otomatis</span>
       </div>
       <div class="flex items-center gap-3">
         <span id="role-badge-header" class="bg-[#18181E] border border-[#D4AF37]/30 text-[#F5D061] px-2.5 py-0.5 rounded-full font-medium">
@@ -260,8 +260,8 @@
             <div id="hero-logo-slot" class="w-24 h-24 sm:w-28 sm:h-28 rounded-full shadow-2xl ring-2 ring-[#D4AF37]/70 bg-white overflow-hidden shrink-0"></div>
             <div class="hidden sm:flex flex-col gap-2.5">
               <div class="bg-[#18181E]/90 border border-[#D4AF37]/30 px-4 py-2.5 rounded-xl">
-                <div class="text-sm font-extrabold text-[#F5D061]">7 Kurir Resmi</div>
-                <div class="text-[11px] text-[#A39E93]">J&T, SiCepat, JNE, Lion, SPX, Wahana, Pos</div>
+                <div class="text-sm font-extrabold text-[#F5D061]">Kirim se-Indonesia</div>
+                <div class="text-[11px] text-[#A39E93]">JNE, J&T, SiCepat</div>
               </div>
               <div class="bg-[#18181E]/90 border border-[#D4AF37]/30 px-4 py-2.5 rounded-xl">
                 <div class="text-sm font-extrabold text-[#F5D061]">Verifikasi Instan</div>
@@ -482,8 +482,8 @@
           <div class="obsidian-card rounded-2xl p-4 sm:p-5">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3.5">
               <div>
-                <h3 class="font-bold text-[#F8F5EE] text-sm sm:text-base">Pilih Jasa Pengiriman (7 Kurir Resmi)</h3>
-                <p class="text-xs text-[#A39E93]">Dikelompokkan berdasarkan kecepatan & tarif ekspedisi</p>
+                <h3 class="font-bold text-[#F8F5EE] text-sm sm:text-base">Pilih Jasa Pengiriman</h3>
+                <p class="text-xs text-[#A39E93]">Tarif dihitung dari alamat tujuan dan berat paket</p>
               </div>
               <div class="flex bg-[#18181E] border border-[#D4AF37]/25 p-1 rounded-xl text-xs font-bold">
                 <button type="button" onclick="setCourierTab('hemat')" id="tab-courier-hemat" class="px-3 py-1.5 rounded-lg text-[#A39E93] transition cursor-pointer">Hemat</button>
@@ -556,7 +556,7 @@
 
             <div class="bg-[#18181E] border border-[#D4AF37]/20 rounded-xl p-3 text-xs text-[#A39E93] space-y-1">
               <div class="font-semibold text-[#F8F5EE]">Metode Terpilih:</div>
-              <div id="sum-payment-label" class="text-[#F5D061]">QRIS Dinamis (Otomatis)</div>
+              <div id="sum-payment-label" class="text-[#F5D061]">Dipilih di halaman Midtrans</div>
             </div>
 
             <button onclick="placeOrder()" class="w-full gold-gradient-bg text-[#09090B] font-extrabold py-3.5 rounded-xl shadow-lg transition text-sm sm:text-base cursor-pointer">
@@ -3096,6 +3096,10 @@
 
       if (availableServices.length === 0) {
         courierContainer.innerHTML = `<div class="col-span-full text-xs text-amber-300 p-3 bg-[#18181E] rounded-xl">Cari dan pilih alamat tujuan untuk melihat ongkir.</div>`;
+        document.getElementById('sum-subtotal').textContent = formatRupiah(subtotal);
+        document.getElementById('sum-courier-name').textContent = '-';
+        document.getElementById('sum-shipping').textContent = 'Pilih tujuan';
+        document.getElementById('sum-grand-total').textContent = formatRupiah(subtotal);
         return;
       }
 
@@ -3145,7 +3149,7 @@
         btnQris.className = 'border-2 border-[#F5D061] bg-[#18181E] rounded-xl p-3.5 text-left transition flex items-start gap-3 cursor-pointer';
         btnVa.className = 'border-2 border-[#D4AF37]/20 hover:border-[#D4AF37]/50 bg-[#18181E]/60 rounded-xl p-3.5 text-left transition flex items-start gap-3 cursor-pointer';
         bankSelector.classList.add('hidden');
-        sumLabel.textContent = 'QRIS Dinamis (Otomatis)';
+        sumLabel.textContent = 'Dipilih di halaman Midtrans';
       } else {
         btnVa.className = 'border-2 border-[#F5D061] bg-[#18181E] rounded-xl p-3.5 text-left transition flex items-start gap-3 cursor-pointer';
         btnQris.className = 'border-2 border-[#D4AF37]/20 hover:border-[#D4AF37]/50 bg-[#18181E]/60 rounded-xl p-3.5 text-left transition flex items-start gap-3 cursor-pointer';
@@ -4550,6 +4554,8 @@
       ship.places.forEach(p => list.add(new Option(p.label, p.id)));
     }
     async function loadRates(dest) {
+      const place = ship.places.find(p => String(p.id) === String(dest));
+      if (place?.zip_code) document.getElementById('chk-postal').value = place.zip_code;
       ship.dest = dest; ship.key = cartKey(); ship.rates = [];
       if (dest) ship.rates = await server({ action: 'ongkir', destination: dest, items: cartItems() }) || [];
       checkoutState.selectedServiceCode = getAvailableShippingServices()[0]?.code;
@@ -4573,8 +4579,10 @@
       if (order?.paymentUrl) location.href = order.paymentUrl;
     }
     async function simulatePaymentWebhook() {}
-    document.getElementById('chk-courier-options').insertAdjacentHTML('beforebegin', `<div class="space-y-2 mb-2">
-      <div class="flex gap-2"><input id="dest-q" placeholder="Ketik kecamatan tujuan" class="flex-1 bg-[#0D0D11] border border-[#D4AF37]/25 rounded-xl px-3 py-2 text-sm"><button type="button" onclick="findPlace()" class="gold-gradient-bg text-[#09090B] font-bold px-4 rounded-xl text-sm">Cari</button></div>
+    const citySelect = document.getElementById('chk-city').parentElement;
+    citySelect.classList.add('hidden');
+    citySelect.insertAdjacentHTML('afterend', `<div class="space-y-2 sm:col-span-2"><label class="block text-xs font-medium text-[#A39E93]">Kecamatan tujuan (seluruh Indonesia)</label>
+      <div class="flex gap-2"><input id="dest-q" placeholder="Ketik nama kecamatan, lalu klik Cari" class="flex-1 bg-[#0D0D11] border border-[#D4AF37]/25 rounded-xl px-3 py-2 text-sm"><button type="button" onclick="findPlace()" class="gold-gradient-bg text-[#09090B] font-bold px-4 rounded-xl text-sm">Cari</button></div>
       <select id="dest-list" onchange="loadRates(this.value)" class="w-full bg-[#18181E] border border-[#D4AF37]/25 rounded-xl px-3 py-2 text-sm"></select></div>`);
   </script>
   <style>#tab-courier-hemat,#tab-courier-reguler,#tab-courier-kilat,#pay-type-qris,#pay-type-va,#va-bank-selector{display:none}</style>
