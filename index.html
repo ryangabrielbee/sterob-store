@@ -3348,7 +3348,7 @@
     }
 
     function renderBuyerOrders() {
-      const tabs = ['Semua', 'Belum Bayar', 'Pesanan Diterima', 'Sedang Dikemas', 'Dikirim', 'Selesai', 'Dibatalkan'];
+      const tabs = ['Semua', 'Belum Bayar', 'Pesanan Diterima', 'Sedang Dikemas', 'Dikirim', 'Selesai', 'Komplain', 'Dibatalkan'];
       const tabContainer = document.getElementById('buyer-order-tabs');
       tabContainer.innerHTML = tabs.map(t => {
         const active = activeBuyerOrderTab === t;
@@ -3382,6 +3382,7 @@
         const statusColors = {
           'Belum Bayar': 'bg-amber-500/20 text-amber-300 border-amber-500/40',
           'Pesanan Diterima': 'bg-teal-500/20 text-teal-300 border-teal-500/40',
+          'Komplain': 'bg-orange-500/20 text-orange-300 border-orange-500/40',
           'Dibatalkan': 'bg-red-500/20 text-red-300 border-red-500/40',
           'Sedang Dikemas': 'bg-sky-500/20 text-sky-300 border-sky-500/40',
           'Dikirim': 'bg-purple-500/20 text-purple-300 border-purple-500/40',
@@ -3435,11 +3436,14 @@
               ` : ''}
               ${o.status === 'Pesanan Diterima' ? `<div class="w-full text-right text-[11px] text-[#A39E93]">Menunggu penjual memproses. Masih bisa dibatalkan sampai pesanan berstatus Sedang Dikemas.</div>` : ''}
               ${o.status === 'Sedang Dikemas' ? `<div class="w-full text-right text-[11px] text-[#A39E93]">Pesanan sedang diproses penjual dan tidak bisa dibatalkan.</div>` : ''}
+              ${o.status === 'Komplain' ? `<div class="w-full text-right text-[11px] text-orange-300">Komplain: ${o.complaintReason}. Penjual akan menghubungi Anda lewat WhatsApp.</div>` : ''}
               ${o.status === 'Dibatalkan' && o.cancelledPaid ? `<div class="w-full text-right text-[11px] text-amber-300">Dana akan dikembalikan oleh penjual. Hubungi WhatsApp toko bila belum diterima.</div>` : ''}
               ${o.status === 'Dikirim' ? `
+                <button onclick="openComplaint('${o.id}')" class="border border-orange-400/50 text-orange-300 font-bold px-4 py-2 rounded-xl text-xs cursor-pointer">Ajukan Komplain</button>
                 <button onclick="confirmOrderReceived('${o.id}')" class="gold-gradient-bg text-[#09090B] font-extrabold px-4 py-2 rounded-xl text-xs shadow cursor-pointer">
-                  Pesanan Diterima
+                  Konfirmasi Pesanan Selesai
                 </button>
+                <div class="w-full text-right text-[11px] text-[#A39E93]">Cek barang dulu. Pesanan baru selesai setelah Anda konfirmasi, atau ajukan komplain bila ada kendala.</div>
               ` : ''}
             </div>
           </div>
@@ -3502,7 +3506,7 @@
     }
 
     function renderAdminOrders() {
-      const filters = ['Semua', 'Belum Bayar', 'Pesanan Diterima', 'Sedang Dikemas', 'Dikirim', 'Selesai', 'Dibatalkan'];
+      const filters = ['Semua', 'Belum Bayar', 'Pesanan Diterima', 'Sedang Dikemas', 'Dikirim', 'Selesai', 'Komplain', 'Dibatalkan'];
       const filterContainer = document.getElementById('admin-order-filter-btns');
       filterContainer.innerHTML = filters.map(f => {
         const active = activeAdminOrderFilter === f;
@@ -3550,6 +3554,11 @@
               <span class="font-extrabold text-[#F5D061] text-sm mr-2">${formatRupiah(o.grandTotal)}</span>
               ${o.status === 'Pesanan Diterima' ? `
                 <button onclick="acceptOrder('${o.id}')" class="gold-gradient-bg text-[#09090B] font-extrabold px-3.5 py-2 rounded-xl text-xs shadow cursor-pointer">Terima & Proses Pesanan</button>
+              ` : ''}
+              ${o.status === 'Komplain' ? `
+                <div class="w-full text-xs text-orange-300">Komplain: <strong>${o.complaintReason}</strong> — ${o.complaintNote || '-'}</div>
+                <a href="https://wa.me/${String(o.buyerPhone || '').replace(/\D/g, '').replace(/^0/, '62')}" target="_blank" rel="noopener" class="border border-[#D4AF37]/40 text-[#F5D061] font-bold px-3.5 py-2 rounded-xl text-xs">Hubungi Pembeli</a>
+                <button onclick="resolveComplaint('${o.id}')" class="gold-gradient-bg text-[#09090B] font-extrabold px-3.5 py-2 rounded-xl text-xs shadow cursor-pointer">Tandai Komplain Selesai</button>
               ` : ''}
               ${o.status === 'Dibatalkan' && o.cancelledPaid ? `<span class="text-xs font-bold text-amber-300">Perlu refund ke pembeli</span>` : ''}
               ${o.status === 'Sedang Dikemas' || o.status === 'Dikirim' ? `
@@ -4422,6 +4431,8 @@
             trackingNumber: o.tracking_number || '',
             paymentUrl: o.payment_url,
             cancelledPaid: !!o.cancelled_paid,
+            complaintReason: o.complaint_reason || '',
+            complaintNote: o.complaint_note || '',
             createdAt: o.created_at
               ? new Date(o.created_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) + ' WIB'
               : 'Baru saja'
@@ -4611,6 +4622,41 @@
     }
     async function simulatePaymentWebhook() {}
     function openPaymentGatewayModal(orderId) { openPaymentModal(orderId); }
+    async function confirmOrderReceived(orderId) {
+      if (!confirm('Pesanan sudah diterima dan sesuai? Setelah dikonfirmasi, pesanan dinyatakan selesai.')) return;
+      if (!await server({ action: 'selesai', orderId })) return;
+      await syncFromSupabase();
+      renderBuyerOrders();
+      showToast('Pesanan selesai. Terima kasih telah berbelanja di SteRob Store!', 'success');
+    }
+    function openComplaint(orderId) {
+      document.getElementById('complaint-box')?.remove();
+      document.body.insertAdjacentHTML('beforeend', `<div id="complaint-box" class="fixed inset-0 z-[90] bg-black/80 flex items-center justify-center p-4">
+        <div class="obsidian-card rounded-2xl p-5 w-full max-w-md space-y-3">
+          <h3 class="font-luxury text-lg font-extrabold text-[#F5D061]">Ajukan Komplain</h3>
+          <select id="complaint-reason" class="w-full bg-[#18181E] border border-[#D4AF37]/25 rounded-xl px-3 py-2 text-sm">
+            <option>Barang rusak</option><option>Barang tidak sesuai pesanan</option><option>Barang kurang / tidak lengkap</option><option>Paket belum diterima</option><option>Lainnya</option></select>
+          <textarea id="complaint-note" rows="4" maxlength="1000" placeholder="Ceritakan kendalanya" class="w-full bg-[#0D0D11] border border-[#D4AF37]/25 rounded-xl px-3 py-2 text-sm"></textarea>
+          <div class="flex gap-2">
+            <button type="button" onclick="document.getElementById('complaint-box').remove()" class="flex-1 border border-[#D4AF37]/40 text-[#F5D061] font-bold py-2.5 rounded-xl text-xs">Batal</button>
+            <button type="button" onclick="sendComplaint('${orderId}')" class="flex-1 gold-gradient-bg text-[#09090B] font-extrabold py-2.5 rounded-xl text-xs">Kirim Komplain</button></div>
+        </div></div>`);
+    }
+    async function sendComplaint(orderId) {
+      const note = document.getElementById('complaint-note').value.trim();
+      if (note.length < 10) return showToast('Jelaskan kendalanya, minimal 10 huruf.', 'warning');
+      if (!await server({ action: 'komplain', orderId, reason: document.getElementById('complaint-reason').value, note })) return;
+      document.getElementById('complaint-box').remove();
+      await syncFromSupabase();
+      renderBuyerOrders();
+      showToast('Komplain terkirim. Penjual akan menghubungi Anda lewat WhatsApp.', 'success');
+    }
+    async function resolveComplaint(orderId) {
+      if (!confirm('Tandai komplain ini sudah diselesaikan? Pesanan akan berstatus Selesai.')) return;
+      await supabaseClient.from('orders').update({ status: 'Selesai' }).eq('id', orderId).eq('status', 'Komplain');
+      await syncFromSupabase();
+      renderAdminOrders();
+    }
     async function cancelOrder(orderId) {
       if (!confirm('Batalkan pesanan ini?')) return;
       const res = await server({ action: 'batal', orderId });
