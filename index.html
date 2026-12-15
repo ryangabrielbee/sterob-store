@@ -3628,6 +3628,14 @@
       showToast(`Nomor resi ${resi} tersimpan ke Supabase. Status pesanan menjadi "Dikirim".`, 'success');
     }
 
+    let skuPage = 0;
+    let skuQuery = '';
+
+    function changeSkuPage(delta) {
+      skuPage += delta;
+      renderAdminProductsTable();
+    }
+
     function renderAdminProductsTable() {
       const tbody = document.getElementById('admin-sku-table-body');
       const countBadge = document.getElementById('admin-total-sku-count');
@@ -3645,7 +3653,12 @@
 
       const rows = [];
 
-      filteredProds.forEach(prod => {
+      // Gambar 20 produk per halaman supaya browser tidak membeku
+      if (q !== skuQuery) { skuQuery = q; skuPage = 0; }
+      const pages = Math.max(1, Math.ceil(filteredProds.length / 20));
+      skuPage = Math.min(Math.max(skuPage, 0), pages - 1);
+
+      filteredProds.slice(skuPage * 20, (skuPage + 1) * 20).forEach(prod => {
         prod.variants.forEach((v, idx) => {
           const varLabel = v.option2 ? `${v.option1} • ${v.option2}` : v.option1;
           rows.push(`
@@ -3696,6 +3709,11 @@
         tbody.innerHTML = rows.length > 0
           ? rows.join('')
           : `<tr><td colspan="7" class="py-8 text-center text-xs text-[#A39E93]">Tidak ada produk yang cocok dengan pencarian Anda.</td></tr>`;
+        const btn = 'class="px-3 py-1.5 rounded-lg border border-[#D4AF37]/40 text-[#F5D061] font-bold cursor-pointer disabled:opacity-40"';
+        if (pages > 1) tbody.insertAdjacentHTML('beforeend', `<tr><td colspan="7" class="py-3 px-4 text-xs">
+          <button type="button" ${btn} onclick="changeSkuPage(-1)" ${skuPage === 0 ? 'disabled' : ''}>Sebelumnya</button>
+          <span class="mx-3 text-[#A39E93]">Halaman ${skuPage + 1} dari ${pages}</span>
+          <button type="button" ${btn} onclick="changeSkuPage(1)" ${skuPage === pages - 1 ? 'disabled' : ''}>Berikutnya</button></td></tr>`);
       }
     }
 
@@ -4151,6 +4169,7 @@
       prod.variants.forEach(v => (v.price = num));
       if (supabaseClient) {
         await supabaseClient.from('products').update({ price: num }).eq('id', prodId);
+        await supabaseClient.from('product_variants').update({ price: num }).eq('product_id', prodId);
       }
       renderAdminProductsTable();
       showToast(`Harga pasti "${prod.name}" diperbarui di Supabase menjadi ${formatRupiah(num)}.`, 'success');
