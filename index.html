@@ -122,6 +122,18 @@
       }
     }
   </style>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css">
+  <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
+  <style>
+    .desc-rich { line-height: 1.6; word-break: break-word; }
+    .desc-rich p { margin: 0 0 .5rem; }
+    .desc-rich ul { list-style: disc; padding-left: 1.25rem; }
+    .desc-rich ol { list-style: decimal; padding-left: 1.25rem; }
+    .desc-rich h1, .desc-rich h2, .desc-rich h3 { font-weight: 800; margin: .5rem 0; }
+    #desc-editor-box .ql-toolbar { background: #f3f3f3; border-radius: .75rem .75rem 0 0; }
+    #desc-editor-box .ql-container { background: #fff; color: #111; min-height: 220px; border-radius: 0 0 .75rem .75rem; font-size: 14px; }
+  </style>
 </head>
 <body class="min-h-screen flex flex-col selection:bg-[#D4AF37] selection:text-[#09090B]">
 
@@ -2774,11 +2786,16 @@
               ${prod.category}
             </span>
             <h3 class="font-luxury text-lg sm:text-xl font-extrabold text-[#F8F5EE] leading-snug">${prod.name}</h3>
+            <div class="flex flex-wrap items-center gap-2 text-[11px]">
+              <span class="text-[#A39E93]">Bagikan:</span>
+              <a href="https://wa.me/?text=${encodeURIComponent(prod.name + ' - ' + location.origin + location.pathname + '#produk-' + prod.id)}" target="_blank" rel="noopener" class="border border-[#D4AF37]/40 text-[#F5D061] font-bold px-2.5 py-1 rounded-lg">WhatsApp</a>
+              <a href="https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(location.origin + location.pathname + '#produk-' + prod.id)}" target="_blank" rel="noopener" class="border border-[#D4AF37]/40 text-[#F5D061] font-bold px-2.5 py-1 rounded-lg">Facebook</a>
+              <button type="button" onclick="copyProductLink('${prod.id}')" class="border border-[#D4AF37]/40 text-[#F5D061] font-bold px-2.5 py-1 rounded-lg cursor-pointer">Salin Link</button>
+              ${navigator.share ? `<button type="button" onclick="shareProductNative('${prod.id}')" class="border border-[#D4AF37]/40 text-[#F5D061] font-bold px-2.5 py-1 rounded-lg cursor-pointer">Lainnya</button>` : ''}
+            </div>
             <div class="flex items-center gap-3 text-xs text-[#A39E93]">
-              
-              <span>•</span>
-              
-              <span>•</span>
+              ${prod.reviewCount ? `<span class="text-[#F5D061] font-semibold">★ ${prod.avgRating} (${prod.reviewCount} ulasan)</span><span>•</span>` : ''}
+              ${prod.sold ? `<span>${prod.sold} terjual</span><span>•</span>` : ''}
               <span class="${variant.stock > 0 ? 'text-emerald-400' : 'text-red-400'} font-bold">Stok: ${variant.stock} pcs</span>
             </div>
 
@@ -2812,7 +2829,7 @@
               </div>
             </div>
 
-            <p class="text-xs text-[#A39E93] leading-relaxed">${prod.description}</p>
+            <div class="desc-rich text-xs text-[#A39E93]">${renderDesc(prod.description)}</div>
           </div>
 
           <div class="space-y-3 pt-2 border-t border-[#D4AF37]/20">
@@ -3708,6 +3725,7 @@
                     <div>
                       <div class="font-bold text-[#F8F5EE] text-xs line-clamp-1">${prod.name}</div>
                       <div class="text-[10px] text-[#D4AF37]">${prod.category}</div>
+                      <button type="button" onclick="openDescEditor('${prod.id}')" class="block text-[10px] text-[#F5D061] hover:underline cursor-pointer">✎ Edit deskripsi</button>
                       <button type="button" onclick="togglePick('${prod.id}')" class="text-[10px] text-[#F5D061] hover:underline cursor-pointer">${pilihanPenjual.includes(prod.id) ? '★ Pilihan penjual' : '☆ Jadikan pilihan penjual'}</button>
                     </div>
                   </div>
@@ -4640,6 +4658,56 @@
     }
     async function simulatePaymentWebhook() {}
     function openPaymentGatewayModal(orderId) { openPaymentModal(orderId); }
+    const productLink = id => location.origin + location.pathname + '#produk-' + id;
+    async function copyProductLink(id) {
+      try { await navigator.clipboard.writeText(productLink(id)); showToast('Link produk disalin.', 'success'); }
+      catch (_) { prompt('Salin link ini:', productLink(id)); }
+    }
+    function shareProductNative(id) {
+      const p = products.find(x => x.id === id);
+      navigator.share({ title: p.name, text: p.name + ' di SteRob Store', url: productLink(id) }).catch(() => {});
+    }
+    // Deskripsi bergaya Word (rich text) dan tombol bagikan
+    function renderDesc(d) {
+      d = String(d || '');
+      if (/<(p|br|div|ul|ol|h[1-3]|strong|em|span|u|s)\b/i.test(d) && window.DOMPurify) return DOMPurify.sanitize(d);
+      return d.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])).replace(/\n/g, '<br>');
+    }
+    let descEditor = null;
+    function openDescEditor(id) {
+      if (!window.Quill) return showToast('Editor belum termuat. Periksa internet lalu muat ulang.', 'error');
+      const prod = products.find(p => p.id === id);
+      const Size = Quill.import('attributors/style/size'); Size.whitelist = ['12px', '14px', '16px', '20px', '24px', '32px']; Quill.register(Size, true);
+      const Font = Quill.import('attributors/style/font'); Font.whitelist = ['sans-serif', 'serif', 'monospace']; Quill.register(Font, true);
+      const Parchment = Quill.import('parchment');
+      Quill.register(new Parchment.StyleAttributor('lineheight', 'line-height', { scope: Parchment.Scope.BLOCK, whitelist: ['1', '1.5', '2'] }), true);
+      document.getElementById('desc-editor-box')?.remove();
+      document.body.insertAdjacentHTML('beforeend', `<div id="desc-editor-box" class="fixed inset-0 z-[90] bg-black/80 flex items-center justify-center p-4 overflow-y-auto"><div class="obsidian-card rounded-2xl p-5 w-full max-w-3xl space-y-3 my-auto">
+        <h3 class="font-luxury text-lg font-extrabold text-[#F5D061]">Edit Deskripsi: ${prod.name}</h3>
+        <div id="desc-editor"></div>
+        <div class="flex gap-2"><button type="button" onclick="document.getElementById('desc-editor-box').remove()" class="flex-1 border border-[#D4AF37]/40 text-[#F5D061] font-bold py-2.5 rounded-xl text-xs">Batal</button>
+        <button type="button" onclick="saveDesc('${id}')" class="flex-1 gold-gradient-bg text-[#09090B] font-extrabold py-2.5 rounded-xl text-xs">Simpan Deskripsi</button></div></div></div>`);
+      descEditor = new Quill('#desc-editor', { theme: 'snow', modules: { toolbar: [
+        [{ font: Font.whitelist }, { size: Size.whitelist }], ['bold', 'italic', 'underline', 'strike'], [{ color: [] }, { background: [] }],
+        [{ align: [] }, { lineheight: ['1', '1.5', '2'] }], [{ list: 'ordered' }, { list: 'bullet' }], ['link', 'clean']] } });
+      descEditor.clipboard.dangerouslyPasteHTML(renderDesc(prod.description));
+    }
+    async function saveDesc(id) {
+      const html = DOMPurify.sanitize(descEditor.getSemanticHTML());
+      const { error } = await supabaseClient.from('products').update({ description: html }).eq('id', id);
+      if (error) return showToast('Gagal menyimpan: ' + error.message, 'error');
+      products.find(p => p.id === id).description = html;
+      document.getElementById('desc-editor-box').remove();
+      showToast('Deskripsi disimpan.', 'success');
+    }
+    async function shareProduct(id, mode) {
+      const p = products.find(x => x.id === id);
+      const url = location.origin + location.pathname + '#produk-' + id;
+      if (mode === 'wa') return window.open('https://wa.me/?text=' + encodeURIComponent(p.name + ' - ' + url), '_blank', 'noopener');
+      if (navigator.share) { try { return await navigator.share({ title: p.name, text: p.name, url }); } catch (_) { return; } }
+      try { await navigator.clipboard.writeText(url); showToast('Link produk disalin.', 'success'); } catch (_) { showToast(url, 'info'); }
+    }
+
     // Stok, pilihan penjual, banner, dan halaman produk
     let showSoldOut = false;
     let pilihanPenjual = [];
@@ -4817,6 +4885,8 @@
     renderProductModalContent = function () {
       _renderPM();
       const id = modalProductState.productId;
+      const title = document.querySelector('#product-modal-content h3');
+      if (title) title.insertAdjacentHTML('afterend', `<div class="flex gap-2"><button type="button" onclick="shareProduct('${id}')" class="border border-[#D4AF37]/40 text-[#F5D061] font-bold px-3 py-1 rounded-lg text-[11px] cursor-pointer">Bagikan</button><button type="button" onclick="shareProduct('${id}', 'wa')" class="border border-[#D4AF37]/40 text-[#F5D061] font-bold px-3 py-1 rounded-lg text-[11px] cursor-pointer">WhatsApp</button></div>`);
       const box = document.createElement('div');
       box.id = 'pm-reviews';
       box.className = 'mt-4 space-y-2 text-xs md:col-span-2';
