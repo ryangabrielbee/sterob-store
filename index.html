@@ -670,7 +670,7 @@
           Produk & Stok SKU
         </button>
         <button onclick="setAdminTab('couriers')" id="admin-tab-couriers" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-bold text-[#A39E93] hover:text-[#F8F5EE] transition cursor-pointer">
-          Pengaturan 7 Kurir
+          Pengaturan Kurir
         </button>
       </div>
 
@@ -742,7 +742,7 @@
       <div id="admin-panel-couriers" class="hidden space-y-4">
         <div class="obsidian-card rounded-2xl p-4 sm:p-5 space-y-4">
           <div>
-            <h3 class="font-bold text-[#F8F5EE] text-sm sm:text-base">Konfigurasi 7 Ekspedisi Resmi SteRob Store</h3>
+            <h3 class="font-bold text-[#F8F5EE] text-sm sm:text-base">Ekspedisi yang Tersambung ke Checkout</h3>
             <p class="text-xs text-[#A39E93] mt-0.5">Aktifkan atau nonaktifkan kurir yang tampil pada halaman Checkout pembeli.</p>
           </div>
           <div id="admin-courier-toggles" class="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -4628,6 +4628,33 @@
     }
     async function simulatePaymentWebhook() {}
     function openPaymentGatewayModal(orderId) { openPaymentModal(orderId); }
+    // Pengaturan kurir: hanya kurir yang benar-benar tersambung ke RajaOngkir
+    const KURIR_API = [
+      { code: 'jne', name: 'JNE', info: 'Layanan JNE yang tersedia untuk rute pembeli' },
+      { code: 'jnt', name: 'J&T Express', info: 'Layanan J&T yang tersedia untuk rute pembeli' },
+      { code: 'sicepat', name: 'SiCepat', info: 'Layanan SiCepat yang tersedia untuk rute pembeli' }
+    ];
+    let kurirAktif = ['jne', 'jnt', 'sicepat'];
+    async function loadKurirSetting() {
+      const { data } = await supabaseClient.from('settings').select('value').eq('key', 'kurir_aktif').maybeSingle();
+      if (Array.isArray(data?.value)) kurirAktif = data.value;
+    }
+    function renderAdminCourierSettings() {
+      document.getElementById('admin-courier-toggles').innerHTML = KURIR_API.map(c => `
+        <div class="bg-[#0D0D11] border border-[#D4AF37]/25 rounded-xl p-4 flex items-center justify-between gap-3">
+          <div><div class="font-bold text-[#F8F5EE] text-sm">${c.name}</div><div class="text-xs text-[#A39E93] mt-0.5">${c.info}</div></div>
+          <button onclick="toggleCourierActive('${c.code}')" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer ${kurirAktif.includes(c.code) ? 'gold-gradient-bg text-[#09090B]' : 'bg-[#18181E] text-[#A39E93] border border-[#D4AF37]/20'}">${kurirAktif.includes(c.code) ? 'Aktif' : 'Nonaktif'}</button>
+        </div>`).join('') + `<div class="col-span-full text-xs text-[#A39E93]">Kurir lain (SPX, Lion Parcel, Wahana, Pos, GoSend, Grab) belum tersambung ke sistem ongkir. Layanan dan tarif di checkout selalu diambil langsung dari kurir.</div>`;
+    }
+    async function toggleCourierActive(code) {
+      const next = kurirAktif.includes(code) ? kurirAktif.filter(c => c !== code) : [...kurirAktif, code];
+      if (!next.length) return showToast('Minimal satu kurir harus aktif.', 'warning');
+      const { error } = await supabaseClient.from('settings').upsert({ key: 'kurir_aktif', value: next, updated_at: new Date().toISOString() });
+      if (error) return showToast('Gagal menyimpan: ' + error.message, 'error');
+      kurirAktif = next;
+      renderAdminCourierSettings();
+      showToast('Pengaturan kurir disimpan.', 'success');
+    }
     function tabMatch(status, tab) {
       if (tab === 'Semua') return true;
       if (tab === 'Komplain') return ['Komplain', 'Menunggu Refund', 'Dana Dikembalikan'].includes(status);
@@ -4675,7 +4702,7 @@
       }
     }
     const _syncBase = syncFromSupabase;
-    syncFromSupabase = async function () { await _syncBase(); await loadRatings(); renderHomeHighlights(); };
+    syncFromSupabase = async function () { await _syncBase(); await loadKurirSetting(); await loadRatings(); renderHomeHighlights(); };
     function reviewButtons(o) {
       if (o.complaintResult === 'disetujui') return '';
       const seen = new Set();
