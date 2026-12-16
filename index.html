@@ -277,6 +277,8 @@
         </div>
       </div>
 
+      <div id="home-seller-banner"></div>
+
       <!-- Pintasan Navigasi Jenis Produk (Menuju Halaman Produk Toko) -->
       <div class="space-y-3">
         <div class="flex items-center justify-between">
@@ -336,6 +338,15 @@
         </div>
       </div>
 
+      <div id="home-sellerpicks-section" class="space-y-4 hidden">
+        <div>
+          <div class="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#F5D061] mb-1"><span>★</span><span>Rekomendasi Penjual</span></div>
+          <h2 class="font-luxury text-xl sm:text-2xl font-extrabold text-[#F8F5EE]">Pilihan Penjual</h2>
+          <p class="text-xs text-[#A39E93] mt-0.5">Produk yang paling direkomendasikan oleh SteRob Store</p>
+        </div>
+        <div id="home-sellerpicks-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4"></div>
+      </div>
+
       <!-- CTA Banner Menuju Halaman Produk Toko -->
       <div class="obsidian-card rounded-2xl p-6 sm:p-7 flex flex-col sm:flex-row items-center justify-between gap-4 border border-[#D4AF37]/40 gold-glow">
         <div class="space-y-1 text-center sm:text-left">
@@ -366,7 +377,7 @@
           </div>
         </div>
         <div class="text-xs text-[#A39E93] bg-[#18181E] border border-[#D4AF37]/25 px-3.5 py-2 rounded-xl">
-          Menampilkan <strong id="catalog-count-label" class="text-[#F5D061]">0</strong> produk aktif
+          Menampilkan <strong id="catalog-count-label" class="text-[#F5D061]">0</strong> produk <label class="ml-3 inline-flex items-center gap-1.5 cursor-pointer"><input type="checkbox" id="show-soldout" onchange="toggleSoldOut(this.checked)"> Tampilkan stok habis</label>
         </div>
       </div>
 
@@ -888,7 +899,7 @@
 
   <!-- ==================== MODAL 2: DETAIL PRODUK & MATRIKS VARIAN SKU ==================== -->
   <div id="product-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-    <div class="obsidian-elevated rounded-2xl max-w-3xl w-full p-5 sm:p-6 shadow-2xl animate-modal relative my-auto gold-glow">
+    <div class="obsidian-elevated rounded-2xl max-w-5xl w-full p-5 sm:p-6 shadow-2xl animate-modal relative my-auto gold-glow">
       <button onclick="closeModal('product-modal')" class="absolute top-4 right-4 bg-[#24242D] hover:bg-[#32323E] text-[#F5D061] p-1.5 rounded-xl cursor-pointer">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
       </button>
@@ -2471,7 +2482,7 @@
     }
 
     function renderHomeHighlights() {
-      const activeProducts = products.filter(p => p.active);
+      const activeProducts = products.filter(p => p.active && inStock(p));
 
       // 1. Pintasan Jenis Produk di Beranda (Semua kategori katalog asli)
       const shortcutContainer = document.getElementById('home-category-shortcuts');
@@ -2505,7 +2516,7 @@
 
       // 3. Produk Paling Banyak Diminati (Top 4 berdasarkan jumlah peminat/favorit & rating)
       const mostWanted = [...activeProducts]
-        .sort((a, b) => (b.favorites || 0) - (a.favorites || 0) || b.rating - a.rating)
+        .sort((a, b) => (b.avgRating || 0) - (a.avgRating || 0) || (b.reviewCount || 0) - (a.reviewCount || 0))
         .slice(0, 4);
       const mostWantedGrid = document.getElementById('home-mostwanted-grid');
       if (mostWantedGrid) {
@@ -2617,7 +2628,7 @@
           p.name.toLowerCase().includes(searchQuery) ||
           p.category.toLowerCase().includes(searchQuery) ||
           p.variants.some(v => v.sku.toLowerCase().includes(searchQuery));
-        return matchCat && matchSearch;
+        return matchCat && matchSearch && (showSoldOut || inStock(p));
       });
 
       if (sortBy === 'most-wanted') {
@@ -3697,6 +3708,7 @@
                     <div>
                       <div class="font-bold text-[#F8F5EE] text-xs line-clamp-1">${prod.name}</div>
                       <div class="text-[10px] text-[#D4AF37]">${prod.category}</div>
+                      <button type="button" onclick="togglePick('${prod.id}')" class="text-[10px] text-[#F5D061] hover:underline cursor-pointer">${pilihanPenjual.includes(prod.id) ? '★ Pilihan penjual' : '☆ Jadikan pilihan penjual'}</button>
                     </div>
                   </div>
                 ` : `<span class="text-xs text-[#A39E93] pl-12">↳ Varian lanjutan</span>`}
@@ -4628,6 +4640,70 @@
     }
     async function simulatePaymentWebhook() {}
     function openPaymentGatewayModal(orderId) { openPaymentModal(orderId); }
+    // Stok, pilihan penjual, banner, dan halaman produk
+    let showSoldOut = false;
+    let pilihanPenjual = [];
+    const inStock = p => p.variants.some(v => v.stock > 0);
+    function toggleSoldOut(on) { showSoldOut = on; renderCatalogPage(); }
+    async function loadPicks() {
+      const { data } = await supabaseClient.from('settings').select('value').eq('key', 'pilihan_penjual').maybeSingle();
+      if (Array.isArray(data?.value)) pilihanPenjual = data.value;
+    }
+    async function togglePick(id) {
+      const next = pilihanPenjual.includes(id) ? pilihanPenjual.filter(x => x !== id) : [...pilihanPenjual, id];
+      if (next.length > 4) return showToast('Pilihan penjual maksimal 4 produk.', 'warning');
+      await savePicks(next);
+    }
+    async function makeMainPick(id) { await savePicks([id, ...pilihanPenjual.filter(x => x !== id)]); }
+    async function savePicks(next) {
+      const { error } = await supabaseClient.from('settings').upsert({ key: 'pilihan_penjual', value: next, updated_at: new Date().toISOString() });
+      if (error) return showToast('Gagal menyimpan: ' + error.message, 'error');
+      pilihanPenjual = next;
+      renderAdminProductsTable();
+      renderHomeHighlights();
+    }
+    const _rapt = renderAdminProductsTable;
+    renderAdminProductsTable = function () {
+      _rapt();
+            const table = document.getElementById('admin-sku-table-body')?.closest('table');
+      if (!table) return;
+      document.getElementById('picks-panel')?.remove();
+      const items = pilihanPenjual.map((id, i) => { const p = products.find(x => x.id === id); return p ? `<div class="flex items-center gap-2 text-xs"><span class="text-[#F5D061] font-bold">${i === 0 ? 'Banner' : '#' + (i + 1)}</span><span class="flex-1 line-clamp-1">${p.name}</span>${i ? `<button onclick="makeMainPick('${id}')" class="text-[#F5D061] underline cursor-pointer">Jadikan banner</button>` : ''}<button onclick="togglePick('${id}')" class="text-red-300 cursor-pointer">Hapus</button></div>` : ''; }).join('');
+      table.parentElement.insertAdjacentHTML('beforebegin', `<div id="picks-panel" class="obsidian-card rounded-xl p-4 mb-3 space-y-2"><div class="text-sm font-bold text-[#F5D061]">Pilihan Penjual (${pilihanPenjual.length}/4)</div><div class="text-[11px] text-[#A39E93]">Produk pertama menjadi banner di beranda. Tambah lewat tautan "Jadikan pilihan penjual" di tabel.</div>${items || '<div class="text-xs text-[#A39E93]">Belum ada pilihan.</div>'}</div>`);
+    };
+    const _rhh = renderHomeHighlights;
+    renderHomeHighlights = function () {
+      _rhh();
+      const picks = pilihanPenjual.map(id => products.find(p => p.id === id)).filter(p => p && p.active && inStock(p)).slice(0, 4);
+      const sec = document.getElementById('home-sellerpicks-section');
+      if (sec) sec.classList.toggle('hidden', !picks.length);
+      const grid = document.getElementById('home-sellerpicks-grid');
+      if (grid) grid.innerHTML = picks.map(p => buildProductCardHTML(p, 'Pilihan Penjual', false)).join('');
+      const box = document.getElementById('home-seller-banner');
+      if (!box) return;
+      const p = picks[0];
+      box.innerHTML = p ? `<div onclick="openProductModal('${p.id}')" class="bg-gradient-to-br from-[#16161C] via-[#101014] to-[#1F1A0E] rounded-2xl p-6 sm:p-8 border border-[#D4AF37]/35 gold-glow relative overflow-hidden cursor-pointer">
+        <div class="flex flex-col-reverse md:flex-row items-center justify-between gap-6">
+          <div class="max-w-2xl space-y-3">
+            <div class="inline-flex items-center gap-2 bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F5D061] px-3.5 py-1 rounded-full text-xs font-semibold">★ Paling Direkomendasikan Penjual</div>
+            <h2 class="font-luxury text-2xl sm:text-3xl font-extrabold tracking-tight text-[#F8F5EE] leading-tight">${p.name}</h2>
+            <div class="text-xs text-[#A39E93]">${p.category}${p.reviewCount ? ' • ★ ' + p.avgRating + ' (' + p.reviewCount + ' ulasan)' : ''}</div>
+            <div class="font-luxury text-2xl font-extrabold gold-text-gradient">${formatRupiah(p.price)}</div>
+            <span class="inline-flex gold-gradient-bg text-[#09090B] font-extrabold px-5 py-2.5 rounded-xl text-xs sm:text-sm shadow-md">Lihat Produk &rarr;</span>
+          </div>
+          <div class="w-44 h-44 sm:w-56 sm:h-56 rounded-2xl overflow-hidden border border-[#D4AF37]/30 bg-[#0D0D11] shrink-0">${getProductThumbnailHTML(p)}</div>
+        </div></div>` : '';
+    };
+    // Halaman produk punya alamat sendiri (#produk-ID) yang bisa dibagikan
+    const _opm = openProductModal;
+    openProductModal = function (id) { _opm(id); history.replaceState(null, '', '#produk-' + id); };
+    const _cm = closeModal;
+    closeModal = function (id) { _cm(id); if (id === 'product-modal' && location.hash.startsWith('#produk-')) history.replaceState(null, '', location.pathname + location.search); };
+    function openFromHash() {
+      const m = location.hash.match(/^#produk-(\d+)$/);
+      if (m && products.some(p => p.id === m[1])) _opm(m[1]);
+    }
+    window.addEventListener('hashchange', openFromHash);
     // Pengaturan kurir: hanya kurir yang benar-benar tersambung ke RajaOngkir
     const KURIR_API = [
       { code: 'jne', name: 'JNE', info: 'Layanan JNE yang tersedia untuk rute pembeli' },
@@ -4696,13 +4772,16 @@
       if (!supabaseClient) return;
       const { data } = await supabaseClient.from('product_ratings').select('*');
       (data || []).forEach(r => { const p = products.find(x => x.id === r.product_id); if (p) { p.avgRating = Number(r.avg_rating); p.reviewCount = Number(r.total); } });
+      const { data: sales } = await supabaseClient.from('product_sales').select('*');
+      products.forEach(p => (p.sold = 0));
+      (sales || []).forEach(r => { const p = products.find(x => x.id === r.product_id); if (p) p.sold = Number(r.terjual); });
       if (currentUser) {
         const { data: mine } = await supabaseClient.from('reviews').select('order_id, product_id').eq('buyer_email', currentUser.email);
         myReviews = new Set((mine || []).map(r => r.order_id + '|' + r.product_id));
       }
     }
     const _syncBase = syncFromSupabase;
-    syncFromSupabase = async function () { await _syncBase(); await loadKurirSetting(); await loadRatings(); renderHomeHighlights(); };
+    syncFromSupabase = async function () { await _syncBase(); await loadKurirSetting(); await loadPicks(); await loadRatings(); renderHomeHighlights(); openFromHash(); };
     function reviewButtons(o) {
       if (o.complaintResult === 'disetujui') return '';
       const seen = new Set();
@@ -4740,12 +4819,13 @@
       const id = modalProductState.productId;
       const box = document.createElement('div');
       box.id = 'pm-reviews';
-      box.className = 'mt-4 space-y-2 text-xs';
+      box.className = 'mt-4 space-y-2 text-xs md:col-span-2';
       document.getElementById('product-modal-content').appendChild(box);
       const draw = list => {
         const el = document.getElementById('pm-reviews');
         if (!el) return;
-        el.innerHTML = `<h4 class="font-bold text-[#F5D061]">Ulasan Pembeli</h4>` + (list.length ? list.map(r => `<div class="border-t border-[#D4AF37]/15 pt-2"><div class="text-[#F5D061]">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)} <span class="text-[#A39E93]">${(r.buyer_name || 'Pembeli').split(' ')[0]}</span></div>${r.comment ? `<div class="text-[#F8F5EE]">${String(r.comment).replace(/[<>]/g, '')}</div>` : ''}</div>`).join('') : '<p class="text-[#A39E93]">Belum ada ulasan.</p>');
+        const pr = products.find(x => x.id === id);
+        el.innerHTML = `<h4 class="font-bold text-[#F5D061] text-sm">Rating &amp; Ulasan ${pr && pr.reviewCount ? '★ ' + pr.avgRating + ' (' + pr.reviewCount + ' ulasan)' : ''}</h4><p class="text-[#A39E93]">Ulasan hanya dapat diberikan oleh pembeli yang sudah menerima pesanannya.</p>` + (list.length ? list.map(r => `<div class="border-t border-[#D4AF37]/15 pt-2"><div class="text-[#F5D061]">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)} <span class="text-[#A39E93]">${(r.buyer_name || 'Pembeli').split(' ')[0]}</span></div>${r.comment ? `<div class="text-[#F8F5EE]">${String(r.comment).replace(/[<>]/g, '')}</div>` : ''}</div>`).join('') : '<p class="text-[#A39E93]">Belum ada ulasan.</p>');
       };
       if (reviewCache[id]) return draw(reviewCache[id]);
       supabaseClient.from('reviews').select('rating, comment, buyer_name').eq('product_id', id).order('created_at', { ascending: false }).limit(20)
