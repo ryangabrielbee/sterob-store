@@ -2462,8 +2462,7 @@
               </div>
             </div>
             <div class="flex items-center justify-between text-[11px] text-[#A39E93] pt-1.5 border-t border-[#D4AF37]/15">
-              
-              
+              ${prod.reviewCount ? `<span class=\"text-[#F5D061] font-semibold\">★ ${prod.avgRating} (${prod.reviewCount})</span>` : '<span class=\"text-[#A39E93]/70\">Belum ada ulasan</span>'}
               <span class="${totalStock > 0 ? 'text-emerald-400' : 'text-red-400'} font-semibold">Stok ${totalStock}</span>
             </div>
           </div>
@@ -3343,7 +3342,7 @@
         ? orders.filter(o => String(o.buyerEmail).toLowerCase() === String(currentUser.email).toLowerCase())
         : [];
 
-      const filtered = userOrders.filter(o => activeBuyerOrderTab === 'Semua' || o.status === activeBuyerOrderTab);
+      const filtered = userOrders.filter(o => tabMatch(o.status, activeBuyerOrderTab));
 
       if (filtered.length === 0) {
         listContainer.innerHTML = `
@@ -3360,6 +3359,8 @@
           'Belum Bayar': 'bg-amber-500/20 text-amber-300 border-amber-500/40',
           'Pesanan Diterima': 'bg-teal-500/20 text-teal-300 border-teal-500/40',
           'Komplain': 'bg-orange-500/20 text-orange-300 border-orange-500/40',
+          'Menunggu Refund': 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+          'Dana Dikembalikan': 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
           'Dibatalkan': 'bg-red-500/20 text-red-300 border-red-500/40',
           'Sedang Dikemas': 'bg-sky-500/20 text-sky-300 border-sky-500/40',
           'Dikirim': 'bg-purple-500/20 text-purple-300 border-purple-500/40',
@@ -3414,6 +3415,10 @@
               ` : ''}
               ${o.status === 'Pesanan Diterima' ? `<div class="w-full text-right text-[11px] text-[#A39E93]">Menunggu penjual memproses. Masih bisa dibatalkan sampai pesanan berstatus Sedang Dikemas.</div>` : ''}
               ${o.status === 'Sedang Dikemas' ? `<div class="w-full text-right text-[11px] text-[#A39E93]">Pesanan sedang diproses penjual dan tidak bisa dibatalkan.</div>` : ''}
+              ${o.status === 'Selesai' ? reviewButtons(o) : ''}
+              ${o.status === 'Selesai' && o.complaintResult === 'ditolak' ? `<div class="w-full text-right text-[11px] text-orange-300">Komplain ditolak penjual: ${o.complaintRejectReason}. Hubungi WhatsApp toko bila tidak setuju.</div>` : ''}
+              ${o.status === 'Menunggu Refund' ? `<div class="w-full text-right text-[11px] text-amber-300">Komplain disetujui. Penjual akan mentransfer dana Anda. Hubungi WhatsApp toko untuk memberikan nomor rekening atau e-wallet.</div>` : ''}
+              ${o.status === 'Dana Dikembalikan' ? `<div class="w-full text-right text-[11px] text-emerald-300">Komplain disetujui. Dana ${formatRupiah(o.grandTotal)} sudah dikembalikan.</div>` : ''}
               ${o.status === 'Dibatalkan' && o.cancelledBy === 'penjual' ? `<div class="w-full text-right text-[11px] text-red-300">Dibatalkan oleh penjual: ${o.cancelReason}</div>` : ''}
               ${o.status === 'Komplain' ? `<div class="w-full text-right text-[11px] text-orange-300">Komplain: ${o.complaintReason}. Penjual akan menghubungi Anda lewat WhatsApp.</div>` : ''}
               ${o.status === 'Dibatalkan' && o.cancelledPaid ? `<div class="w-full text-right text-[11px] text-amber-300">Dana akan dikembalikan oleh penjual. Hubungi WhatsApp toko bila belum diterima.</div>` : ''}
@@ -3501,7 +3506,7 @@
       }).join('');
 
       const listContainer = document.getElementById('admin-orders-list');
-      const filtered = orders.filter(o => activeAdminOrderFilter === 'Semua' || o.status === activeAdminOrderFilter);
+      const filtered = orders.filter(o => tabMatch(o.status, activeAdminOrderFilter));
 
       if (filtered.length === 0) {
         listContainer.innerHTML = `<div class="obsidian-card rounded-2xl p-8 text-center text-xs text-[#A39E93]">Tidak ada pesanan pada filter ini.</div>`;
@@ -3537,11 +3542,15 @@
                 <button onclick="acceptOrder('${o.id}')" class="gold-gradient-bg text-[#09090B] font-extrabold px-3.5 py-2 rounded-xl text-xs shadow cursor-pointer">Terima & Proses Pesanan</button>
               ` : ''}
               ${o.status === 'Komplain' ? `
-                <div class="w-full text-xs text-orange-300">Komplain: <strong>${o.complaintReason}</strong> — ${o.complaintNote || '-'}</div>
+                <div class="w-full text-xs text-orange-300">Komplain: <strong>${o.complaintReason}</strong> — ${o.complaintNote || '-'}<br><a href="${o.complaintVideo}" target="_blank" rel="noopener" class="underline text-[#F5D061]">Lihat video unboxing</a></div>
                 <a href="https://wa.me/${String(o.buyerPhone || '').replace(/\D/g, '').replace(/^0/, '62')}" target="_blank" rel="noopener" class="border border-[#D4AF37]/40 text-[#F5D061] font-bold px-3.5 py-2 rounded-xl text-xs">Hubungi Pembeli</a>
-                <button onclick="resolveComplaint('${o.id}')" class="gold-gradient-bg text-[#09090B] font-extrabold px-3.5 py-2 rounded-xl text-xs shadow cursor-pointer">Tandai Komplain Selesai</button>
+                <button onclick="acceptComplaint('${o.id}')" class="gold-gradient-bg text-[#09090B] font-extrabold px-3.5 py-2 rounded-xl text-xs shadow cursor-pointer">Setujui & Refund</button>
+                <button onclick="openRejectComplaint('${o.id}')" class="border border-red-400/50 text-red-300 font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer">Tolak Komplain</button>
               ` : ''}
               ${['Pesanan Diterima', 'Sedang Dikemas'].includes(o.status) ? `<button onclick="openRejectOrder('${o.id}')" class="border border-red-400/50 text-red-300 font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer">Tolak Pesanan</button>` : ''}
+              ${o.status === 'Menunggu Refund' ? `<div class="w-full text-xs text-amber-300">Refund otomatis tidak tersedia untuk metode bayar ini. Transfer ${formatRupiah(o.grandTotal)} ke pembeli, lalu tandai selesai.</div>
+                <a href="https://wa.me/${String(o.buyerPhone || '').replace(/\D/g, '').replace(/^0/, '62')}" target="_blank" rel="noopener" class="border border-[#D4AF37]/40 text-[#F5D061] font-bold px-3.5 py-2 rounded-xl text-xs">Hubungi Pembeli</a>
+                <button onclick="markRefunded('${o.id}')" class="gold-gradient-bg text-[#09090B] font-extrabold px-3.5 py-2 rounded-xl text-xs cursor-pointer">Tandai Dana Sudah Dikembalikan</button>` : ''}
               ${o.status === 'Dibatalkan' ? `<div class="w-full text-xs text-red-300">Dibatalkan oleh ${o.cancelledBy || 'pembeli'}${o.cancelReason ? ': ' + o.cancelReason : ''}</div>` : ''}
               ${o.status === 'Dibatalkan' && o.cancelledPaid ? `<span class="text-xs font-bold text-amber-300">Perlu refund ke pembeli</span>` : ''}
               ${o.status === 'Sedang Dikemas' || o.status === 'Dikirim' ? `
@@ -4363,6 +4372,9 @@
             cancelledPaid: !!o.cancelled_paid,
             complaintReason: o.complaint_reason || '',
             complaintNote: o.complaint_note || '',
+            complaintVideo: o.complaint_video_url || '',
+            complaintResult: o.complaint_result || '',
+            complaintRejectReason: o.complaint_reject_reason || '',
             cancelReason: o.cancel_reason || '',
             cancelledBy: o.cancelled_by || '',
             createdAt: o.created_at
@@ -4616,6 +4628,102 @@
     }
     async function simulatePaymentWebhook() {}
     function openPaymentGatewayModal(orderId) { openPaymentModal(orderId); }
+    function tabMatch(status, tab) {
+      if (tab === 'Semua') return true;
+      if (tab === 'Komplain') return ['Komplain', 'Menunggu Refund', 'Dana Dikembalikan'].includes(status);
+      return status === tab;
+    }
+    async function acceptComplaint(orderId) {
+      if (!confirm('Setujui komplain dan kembalikan dana penuh ke pembeli?')) return;
+      const res = await server({ action: 'komplain_terima', orderId });
+      if (!res) return;
+      await refreshOrders();
+      showToast(res.otomatis ? 'Dana dikembalikan otomatis lewat Midtrans.' : 'Refund otomatis tidak tersedia. Transfer manual ke pembeli, lalu tandai selesai.', res.otomatis ? 'success' : 'warning');
+    }
+    async function markRefunded(orderId) {
+      if (!confirm('Pastikan dana sudah Anda transfer ke pembeli. Lanjutkan?')) return;
+      await supabaseClient.from('orders').update({ status: 'Dana Dikembalikan' }).eq('id', orderId).eq('status', 'Menunggu Refund');
+      await refreshOrders();
+    }
+    function openRejectComplaint(orderId) {
+      document.getElementById('rc-box')?.remove();
+      document.body.insertAdjacentHTML('beforeend', `<div id="rc-box" class="fixed inset-0 z-[90] bg-black/80 flex items-center justify-center p-4"><div class="obsidian-card rounded-2xl p-5 w-full max-w-md space-y-3">
+        <h3 class="font-luxury text-lg font-extrabold text-[#F5D061]">Tolak Komplain</h3>
+        <textarea id="rc-note" rows="3" maxlength="300" placeholder="Alasan penolakan (dilihat pembeli)" class="w-full bg-[#0D0D11] border border-[#D4AF37]/25 rounded-xl px-3 py-2 text-sm"></textarea>
+        <div class="flex gap-2"><button type="button" onclick="document.getElementById('rc-box').remove()" class="flex-1 border border-[#D4AF37]/40 text-[#F5D061] font-bold py-2.5 rounded-xl text-xs">Kembali</button>
+        <button type="button" onclick="rejectComplaint('${orderId}')" class="flex-1 bg-red-500/80 text-white font-extrabold py-2.5 rounded-xl text-xs">Tolak Komplain</button></div></div></div>`);
+    }
+    async function rejectComplaint(orderId) {
+      const note = document.getElementById('rc-note').value.trim();
+      if (note.length < 5) return showToast('Isi alasan penolakan.', 'warning');
+      await supabaseClient.from('orders').update({ status: 'Selesai', complaint_result: 'ditolak', complaint_reject_reason: note }).eq('id', orderId).eq('status', 'Komplain');
+      document.getElementById('rc-box').remove();
+      await refreshOrders();
+      showToast('Komplain ditolak. Pesanan dinyatakan selesai.', 'success');
+    }
+
+    // Ulasan dan rating
+    let myReviews = new Set();
+    let reviewCache = {};
+    async function loadRatings() {
+      if (!supabaseClient) return;
+      const { data } = await supabaseClient.from('product_ratings').select('*');
+      (data || []).forEach(r => { const p = products.find(x => x.id === r.product_id); if (p) { p.avgRating = Number(r.avg_rating); p.reviewCount = Number(r.total); } });
+      if (currentUser) {
+        const { data: mine } = await supabaseClient.from('reviews').select('order_id, product_id').eq('buyer_email', currentUser.email);
+        myReviews = new Set((mine || []).map(r => r.order_id + '|' + r.product_id));
+      }
+    }
+    const _syncBase = syncFromSupabase;
+    syncFromSupabase = async function () { await _syncBase(); await loadRatings(); renderHomeHighlights(); };
+    function reviewButtons(o) {
+      if (o.complaintResult === 'disetujui') return '';
+      const seen = new Set();
+      return o.items.filter(i => !seen.has(i.productId) && seen.add(i.productId) && !myReviews.has(o.id + '|' + i.productId))
+        .map(i => `<button onclick="openReview('${o.id}','${i.productId}')" class="border border-[#D4AF37]/40 text-[#F5D061] font-bold px-3.5 py-2 rounded-xl text-xs cursor-pointer">Beri Ulasan: ${String(i.productName).slice(0, 28)}</button>`).join('');
+    }
+    function openReview(orderId, productId) {
+      document.getElementById('rv-box')?.remove();
+      document.body.insertAdjacentHTML('beforeend', `<div id="rv-box" class="fixed inset-0 z-[90] bg-black/80 flex items-center justify-center p-4"><div class="obsidian-card rounded-2xl p-5 w-full max-w-md space-y-3">
+        <h3 class="font-luxury text-lg font-extrabold text-[#F5D061]">Beri Ulasan</h3>
+        <div id="rv-stars" class="flex gap-1 text-3xl text-[#F5D061]">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-n="${n}" onclick="setStars(${n})" class="cursor-pointer">☆</button>`).join('')}</div>
+        <textarea id="rv-text" rows="4" maxlength="1000" placeholder="Ceritakan pengalaman Anda (opsional)" class="w-full bg-[#0D0D11] border border-[#D4AF37]/25 rounded-xl px-3 py-2 text-sm"></textarea>
+        <div class="flex gap-2"><button type="button" onclick="document.getElementById('rv-box').remove()" class="flex-1 border border-[#D4AF37]/40 text-[#F5D061] font-bold py-2.5 rounded-xl text-xs">Batal</button>
+        <button type="button" onclick="sendReview('${orderId}','${productId}')" class="flex-1 gold-gradient-bg text-[#09090B] font-extrabold py-2.5 rounded-xl text-xs">Kirim Ulasan</button></div></div></div>`);
+      window.rvStars = 0;
+    }
+    function setStars(n) {
+      window.rvStars = n;
+      document.querySelectorAll('#rv-stars button').forEach(b => (b.textContent = Number(b.dataset.n) <= n ? '★' : '☆'));
+    }
+    async function sendReview(orderId, productId) {
+      if (!window.rvStars) return showToast('Pilih jumlah bintang dulu.', 'warning');
+      const { error } = await supabaseClient.from('reviews').insert({ order_id: orderId, product_id: productId, buyer_email: currentUser.email,
+        buyer_name: currentUser.name || '', rating: window.rvStars, comment: document.getElementById('rv-text').value.trim() });
+      if (error) return showToast('Ulasan gagal dikirim: ' + error.message, 'error');
+      document.getElementById('rv-box').remove();
+      delete reviewCache[productId];
+      await loadRatings();
+      renderBuyerOrders();
+      showToast('Terima kasih atas ulasan Anda!', 'success');
+    }
+    const _renderPM = renderProductModalContent;
+    renderProductModalContent = function () {
+      _renderPM();
+      const id = modalProductState.productId;
+      const box = document.createElement('div');
+      box.id = 'pm-reviews';
+      box.className = 'mt-4 space-y-2 text-xs';
+      document.getElementById('product-modal-content').appendChild(box);
+      const draw = list => {
+        const el = document.getElementById('pm-reviews');
+        if (!el) return;
+        el.innerHTML = `<h4 class="font-bold text-[#F5D061]">Ulasan Pembeli</h4>` + (list.length ? list.map(r => `<div class="border-t border-[#D4AF37]/15 pt-2"><div class="text-[#F5D061]">${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)} <span class="text-[#A39E93]">${(r.buyer_name || 'Pembeli').split(' ')[0]}</span></div>${r.comment ? `<div class="text-[#F8F5EE]">${String(r.comment).replace(/[<>]/g, '')}</div>` : ''}</div>`).join('') : '<p class="text-[#A39E93]">Belum ada ulasan.</p>');
+      };
+      if (reviewCache[id]) return draw(reviewCache[id]);
+      supabaseClient.from('reviews').select('rating, comment, buyer_name').eq('product_id', id).order('created_at', { ascending: false }).limit(20)
+        .then(({ data }) => { reviewCache[id] = data || []; draw(reviewCache[id]); });
+    };
     async function openTracking(orderId) {
       const order = orders.find(o => o.id === orderId);
       const res = await server({ action: 'lacak', orderId });
@@ -4683,6 +4791,8 @@
           <h3 class="font-luxury text-lg font-extrabold text-[#F5D061]">Ajukan Komplain</h3>
           <select id="complaint-reason" class="w-full bg-[#18181E] border border-[#D4AF37]/25 rounded-xl px-3 py-2 text-sm">
             <option>Barang rusak</option><option>Barang tidak sesuai pesanan</option><option>Barang kurang / tidak lengkap</option><option>Paket belum diterima</option><option>Lainnya</option></select>
+          <input id="complaint-video" type="url" placeholder="Link video unboxing (YouTube / Google Drive)" class="w-full bg-[#0D0D11] border border-[#D4AF37]/25 rounded-xl px-3 py-2 text-sm">
+          <p class="text-[11px] text-[#A39E93]">Wajib: video unboxing yang memperlihatkan paket sejak dibuka. Pastikan link bisa dibuka penjual.</p>
           <textarea id="complaint-note" rows="4" maxlength="1000" placeholder="Ceritakan kendalanya" class="w-full bg-[#0D0D11] border border-[#D4AF37]/25 rounded-xl px-3 py-2 text-sm"></textarea>
           <div class="flex gap-2">
             <button type="button" onclick="document.getElementById('complaint-box').remove()" class="flex-1 border border-[#D4AF37]/40 text-[#F5D061] font-bold py-2.5 rounded-xl text-xs">Batal</button>
@@ -4692,7 +4802,9 @@
     async function sendComplaint(orderId) {
       const note = document.getElementById('complaint-note').value.trim();
       if (note.length < 10) return showToast('Jelaskan kendalanya, minimal 10 huruf.', 'warning');
-      if (!await server({ action: 'komplain', orderId, reason: document.getElementById('complaint-reason').value, note })) return;
+      const videoUrl = document.getElementById('complaint-video').value.trim();
+      if (!/^https:\/\/\S{8,}$/.test(videoUrl)) return showToast('Link video unboxing wajib diisi (diawali https://).', 'warning');
+      if (!await server({ action: 'komplain', orderId, videoUrl, reason: document.getElementById('complaint-reason').value, note })) return;
       document.getElementById('complaint-box').remove();
       await syncFromSupabase();
       renderBuyerOrders();
